@@ -8,10 +8,10 @@ enum class Body(val label: String, val file: String, val start: Float) { CABECA(
 enum class Skin(val label: String, val tail: String) { SUPERFICIE("Superfície", ""), PLANOS("Planos", "-planos"), MUSCULOS("Músculos", "-musculos") }
 
 /** Malha pronta para a placa de vídeo. y para cima, frente em +z, em metros, com a origem perto do meio do modelo. */
-class Mesh3(val pos: FloatArray, val nor: FloatArray, val col: ByteArray?, val idx: IntArray, /** Lugar de cada ponto na folha de desenho (0 a 1), se o modelo aceita riscos. */ val uv: FloatArray? = null) {
+class Mesh3(val pos: FloatArray, val nor: FloatArray, val col: ByteArray?, val idx: IntArray, /** Lugar de cada ponto na folha de desenho (0 a 1), se o modelo aceita riscos. */ val uv: FloatArray? = null, /** Lugar de cada ponto na mecha de cabelo, 4 bytes por ponto; só zeros no corpo. */ val strand: ByteArray? = null, /** Onde começam os triângulos do cabelo. */ val hairAt: Int = idx.size) {
     val lo = FloatArray(3) { i -> var v = Float.MAX_VALUE; var k = i; while (k < pos.size) { v = min(v, pos[k]); k += 3 }; v }; val hi = FloatArray(3) { i -> var v = -Float.MAX_VALUE; var k = i; while (k < pos.size) { v = max(v, pos[k]); k += 3 }; v }
     /** A caixa que a câmera enquadra. Ao arrastar um ponto ela fica como estava, para o corpo não mudar de tamanho na tela. */
-    var fitLo = lo; var fitHi = hi
+    var fitLo = lo; var fitHi = hi; /** Meio do couro cabeludo, para a faixa de brilho do cabelo desenhado. */ var crown: FloatArray? = null
     fun fit(m: Mesh3) { fitLo = m.fitLo; fitHi = m.fitHi }
     companion object {
         /** Lê o formato .m3d (diferenças em inteiros de tamanho variável). Com flat, cada triângulo ganha pontos próprios e fica chapado. */
@@ -46,9 +46,11 @@ object M4 {
 
 /** Câmera em volta do modelo. yaw e pitch em graus; zoom 1 = modelo inteiro na tela; focal em mm, como numa câmera de quadro inteiro (36 × 24). */
 class Cam3(var yaw: Float = 0f, var pitch: Float = 0f, var zoom: Float = 1f, var focal: Float = 70f, val at: FloatArray = FloatArray(3)) {
-    companion object { const val NEAR = 15f; const val FAR = 200f; const val ZOOM = 14f }
+    companion object { const val NEAR = 15f; const val FAR = 200f; const val ZOOM = 60f }
     fun turn(dx: Float, dy: Float) { yaw = ((yaw + dx + 180f) % 360f + 360f) % 360f - 180f; pitch = (pitch + dy).coerceIn(-89f, 89f) }
     fun scale(k: Float) { zoom = (zoom * k).coerceIn(.4f, ZOOM) }
+    /** Aproxima sem tirar do lugar o ponto que está em x, y, contados do meio da tela em alturas de tela (y para baixo). */
+    fun scaleAt(k: Float, x: Float, y: Float, m: Mesh3, asp: Float) { val a = zoom; scale(k); val q = zoom / a - 1; pan(-x * q, -y * q, m, asp) }
     private fun rot(): FloatArray { val a = yaw * PI.toFloat() / 180; val b = pitch * PI.toFloat() / 180; val ca = cos(a); val sa = sin(a); val cb = cos(b); val sb = sin(b); return floatArrayOf(ca, sb * sa, -cb * sa, 0f, 0f, cb, sb, 0f, sa, -sb * ca, cb * ca, 0f, 0f, 0f, 0f, 1f) }
     /** Altura visível no plano do alvo, em metros. */
     fun frame(m: Mesh3, asp: Float): Float { val a = m.fitLo; val b = m.fitHi; val h = b[1] - a[1]; val w = hypot(b[0] - a[0], b[2] - a[2]).coerceAtMost(max(b[0] - a[0], b[2] - a[2]) * 1.15f); return max(h, w / asp) * 1.2f / zoom }
@@ -90,15 +92,16 @@ class Lamp(var az: Float = -45f, var alt: Float = 40f, var power: Float = 1f, va
 
 /** Tudo o que está na tela do modelo, para voltar igual na próxima vez. */
 class Scene3(var body: Body = Body.CABECA, var skin: Skin = Skin.SUPERFICIE, val cam: Cam3 = Cam3(Body.CABECA.start), val lamp: Lamp = Lamp()) {
-    var figure = Figure.Kind.MULHER.f; /** A pose; null = ainda em pé, sem ninguém ter mexido. */ var stance: Stance? = null; /** Detalhe dos músculos, de 0 a 1. */ var detail = 1f
+    var figure = Figure.Kind.MULHER.f; /** A pose; null = ainda em pé, sem ninguém ter mexido. */ var stance: Stance? = null; /** Detalhe dos músculos à mostra, de 0 a 1. */ var detail = 1f; /** Definição muscular na pele: 0 = lisa, 0,5 = em forma, 1 = atleta. */ var tone = .4f
+    /** O medidor que vale para a aparência atual. */ val fine get() = if (skin == Skin.MUSCULOS) detail else tone
     /** A escultura antiga, que não se mexe. */ var statue = false; /** Pontos de arrastar à vista. */ var grips = true; /** Pés presos no chão. */ var feet = true
-    /** Nome do penteado; null = sem cabelo. */ var hair: String? = null; var tint = Hair.Color.CASTANHO.rgb
+    /** Nome do penteado; null = sem cabelo. */ var hair: String? = null; var tint = Hair.Color.CASTANHO.rgb; /** Realismo do cabelo: 0 = desenho, 1 = real. */ var real = Hair.REAL
     /** O corpo que se mexe está na tela. */ val doll get() = body == Body.CORPO && !statue
     val file get() = "modelos/${body.file}${skin.tail}.m3d"; val name get() = "${body.label} 3D, ${skin.label.lowercase()}"
     private fun bit(b: Boolean) = if (b) 1 else 0
-    fun write() = (listOf(body.name, skin.name, cam.yaw, cam.pitch, cam.focal, lamp.az, lamp.alt, lamp.power, lamp.hard, lamp.soft) + listOf(figure.run { "$sex,$age,$muscle,$weight,$height" }, stance?.write() ?: "-", detail, bit(statue), bit(grips), bit(feet), hair?.replace(' ', '_') ?: "-", tint)).joinToString(" ")
+    fun write() = (listOf(body.name, skin.name, cam.yaw, cam.pitch, cam.focal, lamp.az, lamp.alt, lamp.power, lamp.hard, lamp.soft) + listOf(figure.run { "$sex,$age,$muscle,$weight,$height" }, stance?.write() ?: "-", detail, bit(statue), bit(grips), bit(feet), hair?.replace(' ', '_') ?: "-", tint, tone, real)).joinToString(" ")
     companion object {
         fun read(s: String?): Scene3 { val o = Scene3(); val t = s?.split(' ') ?: return o; try { val f = t.subList(2, min(10, t.size)).map { it.toFloat() }; if (f.size != 8 || f.any { !it.isFinite() }) return o; o.body = Body.valueOf(t[0]); o.skin = Skin.valueOf(t[1]); o.cam.yaw = f[0].coerceIn(-180f, 180f); o.cam.pitch = f[1].coerceIn(-89f, 89f); o.cam.focal = f[2].coerceIn(Cam3.NEAR, Cam3.FAR); o.lamp.az = f[3].coerceIn(-180f, 180f); o.lamp.alt = f[4].coerceIn(-90f, 90f); o.lamp.power = f[5].coerceIn(0f, 2f); o.lamp.hard = f[6].coerceIn(0f, 1f); o.lamp.soft = f[7].coerceIn(0f, 1f)
-            if (t.size >= 16) { val g = t[10].split(',').map { it.toFloat() }; if (g.size == 5 && g.all { it.isFinite() }) o.figure = Figure(g[0], g[1], g[2], g[3], g[4]).fix(); o.stance = Stance.read(t[11]); t[12].toFloat().let { if (it.isFinite()) o.detail = it.coerceIn(0f, 1f) }; o.statue = t[13] == "1"; o.grips = t[14] == "1"; o.feet = t[15] == "1" }; if (t.size >= 18) { o.hair = t[16].takeIf { it != "-" }?.replace('_', ' '); o.tint = t[17].toInt() and 0xffffff } } catch (e: IllegalArgumentException) { return Scene3() }; return o }
+            if (t.size >= 16) { val g = t[10].split(',').map { it.toFloat() }; if (g.size == 5 && g.all { it.isFinite() }) o.figure = Figure(g[0], g[1], g[2], g[3], g[4]).fix(); o.stance = Stance.read(t[11]); t[12].toFloat().let { if (it.isFinite()) o.detail = it.coerceIn(0f, 1f) }; o.statue = t[13] == "1"; o.grips = t[14] == "1"; o.feet = t[15] == "1" }; if (t.size >= 18) { o.hair = t[16].takeIf { it != "-" }?.replace('_', ' '); o.tint = t[17].toInt() and 0xffffff }; if (t.size >= 19) t[18].toFloat().let { if (it.isFinite()) o.tone = it.coerceIn(0f, 1f) }; if (t.size >= 20) t[19].toFloat().let { if (it.isFinite()) o.real = it.coerceIn(0f, 1f) } } catch (e: IllegalArgumentException) { return Scene3() }; return o }
     }
 }

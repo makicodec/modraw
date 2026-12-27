@@ -2,7 +2,6 @@ package app.nanquim.ui
 
 import android.content.Intent
 import android.content.res.Configuration
-import android.net.Uri
 import android.os.Bundle
 import android.view.*
 import android.widget.*
@@ -53,31 +52,19 @@ class PerspectiveActivity : StudyPage() {
     private fun build() { fig = null; drill = null; val n = at.drop(1).toIntOrNull() ?: 0; if (at.startsWith("L") && n in lessons.indices) lesson(n) else if (at.startsWith("X") && n in DrillView.Kind.values().indices) exercise(DrillView.Kind.values()[n]) else { at = ""; hub() }; Tut.changed() }
 
     /* ---------- lista ---------- */
-    private fun LinearLayout.card(cw: Int, icon: String, num: String?, name: String, sub: String, done: Boolean, f: () -> Unit) = addView2(row { layoutParams = ViewGroup.LayoutParams(cw, WC); minimumHeight = dp(76); setPadding(dp(12), dp(8), dp(10), dp(8)); background = pressable(Th.p.raised, dp(10).toFloat()); isClickable = true; isFocusable = true; contentDescription = name
-        if (num != null) addView(label(num, 17f, Th.p.onAccent, true).apply { gravity = Gravity.CENTER; background = rect(Th.p.accent, dp(8).toFloat()) }, lp(dp(40), dp(40)).apply { rightMargin = dp(12) }) else addView(ImageView(context).apply { setImageDrawable(Icon(icon, Th.p.onAccent)); background = rect(Th.p.accent, dp(8).toFloat()); setPadding(dp(8), dp(8), dp(8), dp(8)) }, lp(dp(40), dp(40)).apply { rightMargin = dp(12) })
-        addView(col { addView(label(name, 15f, bold = true)); addView(label(sub, 13f, Th.p.muted)) }, lp(0, WC, 1f)); if (done) addView(ImageView(context).apply { setImageDrawable(Icon("check", Th.p.ink)); contentDescription = null }, lp(dp(20), dp(20))); setOnClickListener { f() } })
-    private var flow: Flow? = null; private fun addView2(v: View) { flow!!.addView(v) }
     private fun hub() = page("Perspectiva") { val seen = prefs.getStringSet("vistas", emptySet())!!
         addView(cat(R.drawable.gata_tricolor, "Vamos dar profundidade?", if (intent.hasExtra("w")) "Mexa na figura e leve a guia dela para o seu desenho." else "Mexa nas figuras, treine e leve a guia para o papel."), lp(MP, WC)); val cw = width(280)
-        flow = Flow(context, dp(10)); for ((i, l) in lessons.withIndex()) { own[l.name] = l.short + " Lição com figura que se mexe."; card(cw, "", "${i + 1}", l.name, l.short, "$i" in seen) { go("L$i") } }; addView(flow, lp(MP, WC))
-        addView(label("Exercícios", 18f, bold = true).apply { setPadding(dp(4), dp(22), 0, dp(10)) }); flow = Flow(context, dp(10)); for (k in DrillView.Kind.values()) { own[k.label] = k.short; val n = prefs.getInt("vezes${k.name}", 0); card(cw, k.icon, null, k.label, if (n == 0) k.short else "Melhor erro médio: ${num(prefs.getFloat("melhor${k.name}", 0f))}${k.unit}, em $n ${if (n == 1) "vez" else "vezes"}", false) { go("X${k.ordinal}") } }; addView(flow, lp(MP, WC))
-        addView(label("Para saber mais", 18f, bold = true).apply { setPadding(dp(4), dp(22), 0, dp(2)) }); addView(label("Páginas que ajudaram a escrever as lições. Abrem no navegador; quase todas estão em inglês.", 13f, Th.p.muted).apply { setPadding(dp(4), 0, 0, dp(6)) })
-        flow = Flow(context, dp(4)); for ((n, s, u) in SOURCES) { own[n] = "Abre esta página no navegador."; flow!!.addView(item(n, s, icon = "right") { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) } catch (e: android.content.ActivityNotFoundException) { toast("O aparelho não tem um navegador") } }.apply { contentDescription = n; layoutParams = ViewGroup.LayoutParams(cw, WC) }) }; addView(flow, lp(MP, WC)) }
-    private fun num(v: Float) = "%.1f".format(java.util.Locale("pt", "BR"), v)
+        flow = Flow(context, dp(10)); for ((i, l) in lessons.withIndex()) { own[l.name] = l.short + " Lição com figura que se mexe."; card(cw, "", "${i + 1}", l.name, l.short, "$i" in seen) { go("L$i") } }; for ((i, q) in TrainPersp.mod.pages.withIndex()) { own[q.name] = q.short + " Lição com figura que se mexe."; card(cw, "", "${lessons.size + i + 1}", q.name, q.short, "persp/${q.name}" in Past.seen(this@PerspectiveActivity)) { startActivity(Intent(context, TrainActivity::class.java).putExtra("mod", "persp").putExtra("licao", i)) } }; addView(flow, lp(MP, WC))
+        title2("Primeiros exercícios"); flow = Flow(context, dp(10)); for (k in DrillView.Kind.values()) { own[k.label] = k.short; val n = prefs.getInt("vezes${k.name}", 0); card(cw, k.icon, null, k.label, if (n == 0) k.short else "Melhor erro médio: ${num(prefs.getFloat("melhor${k.name}", 0f))}${k.unit}, em $n ${if (n == 1) "vez" else "vezes"}", false) { go("X${k.ordinal}") } }; addView(flow, lp(MP, WC))
+        for ((g, l) in TrainPersp.mod.groups) { title2(g); trainCards(TrainPersp.mod, l, cw) }
+        papers(Ex.PERSPECTIVA, cw, !intent.hasExtra("w"))
+        sources(SOURCES.map { Link(it.first, it.second, it.third) } + TrainPersp.mod.links, cw) }
 
     /* ---------- moldura das lições e exercícios: figura e texto lado a lado, ou um sobre o outro ---------- */
-    private fun frame(title: String, v: View, side: LinearLayout.() -> Unit) { val m = resources.displayMetrics; val land = m.widthPixels > m.heightPixels
-        val panel = ScrollView(this).apply { setBackgroundColor(Th.p.panel); isFillViewport = true; addView(col { setPadding(dp(8), dp(8), dp(8), dp(20)); side() }) }
-        setContentView(col { setBackgroundColor(Th.p.bg); addView(row { setPadding(dp(8), dp(4), dp(12), dp(4)); addView(icon("left", "Voltar") { go("") }); addView(label(title, 20f, bold = true).apply { setPadding(dp(8), 0, 0, 0); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, lp(0, WC, 1f)); addView(tutorial()) }, lp(MP, WC))
-            addView(if (land) row { gravity = Gravity.FILL; addView(v, lp(0, MP, 1f)); addView(panel, lp(dp(340), MP)) } else col { addView(v, lp(MP, 0, 1f)); addView(panel, lp(MP, (m.heightPixels * .42f).roundToInt())) }, lp(MP, 0, 1f)) }) }
-    private fun LinearLayout.para(t: String, size: Float = 15f, col: Int = Th.p.text) = addView(label(t, size, col).apply { setPadding(dp(10), dp(4), dp(10), dp(6)); setLineSpacing(0f, 1.12f) }, lp(MP, WC))
-    /** Aviso em destaque, com título. */
-    private fun LinearLayout.note(h: String, t: String) = addView(col { background = rect(Th.p.raised, dp(8).toFloat(), Th.p.line); setPadding(dp(12), dp(8), dp(12), dp(10)); addView(label(h, 13f, Th.p.ink, true)); addView(label(t, 14f).apply { setLineSpacing(0f, 1.1f) }) }, lp(MP, WC).apply { setMargins(dp(8), dp(6), dp(8), dp(4)) })
-
     private fun lesson(i: Int) { val l = lessons[i]; val marks = ArrayList<() -> Unit>(); val say = label("", 15f, bold = true).apply { background = rect(Th.soft(60), dp(8).toFloat()); setPadding(dp(12), dp(9), dp(12), dp(9)); minLines = 2; gravity = Gravity.CENTER_VERTICAL }
         prefs.edit().putStringSet("vistas", prefs.getStringSet("vistas", emptySet())!! + "$i").apply()
         val v = FigView(this, l.fig()) { f -> if (say.text.toString() != f.say) say.text = f.say }; fig = v
-        frame("${i + 1}. ${l.name}", v) { addView(say, lp(MP, WC).apply { setMargins(dp(8), 0, dp(8), dp(4)) }); val f = v.fig; val knobs = col()
+        frame("${i + 1}. ${l.name}", v, { go("") }) { addView(say, lp(MP, WC).apply { setMargins(dp(8), 0, dp(8), dp(4)) }); val f = v.fig; val knobs = col()
             fun slider() { knobs.removeAllViews(); if (f.knob.isNotEmpty()) knobs.addView(Fill(context, f.knob, f.range.start, f.range.endInclusive, if (f.turn == 0f) (if (f is FigPeople) 155f else 1f) else f.turn) { f.turn = it; v.redo() }) }
             if (f.pick.isNotEmpty()) addView(segs(f.pick, { f.at }, marks) { f.at = it; f.picked(); slider(); v.redo() }); addView(knobs, lp(MP, WC)); slider()
             para(l.text); note("Experimente", l.play); note("Erro comum", l.slip); note("Para praticar", l.task)
@@ -91,7 +78,7 @@ class PerspectiveActivity : StudyPage() {
 
     private fun exercise(k: DrillView.Kind) { val marks = ArrayList<() -> Unit>(); val out = col(); var undo: View? = null; var redo: () -> Unit = {}; val v = DrillView(this, k) { redo() }; drill = v
         redo = { undo?.let { it.isEnabled = v.canUndo; it.alpha = if (v.canUndo) 1f else .45f }; out.removeAllViews(); v.score?.let { s -> out.addView(col { background = rect(Th.soft(60), dp(8).toFloat()); setPadding(dp(12), dp(10), dp(12), dp(10)); addView(label("Erro médio: ${num(s.mean)}${k.unit}", 18f, bold = true)); addView(label(Drill.say(s.mean, k.good), 14f)); for (t in s.lines) addView(label(t, 14f, Th.p.muted)) }, lp(MP, WC).apply { setMargins(dp(8), dp(8), dp(8), 0) }) } }
-        frame(k.label, v) { if (k.pick.isNotEmpty()) addView(segs(k.pick, { v.at }, marks) { v.at = it; v.fresh() }); para(k.ask)
+        frame(k.label, v, { go("") }) { if (k.pick.isNotEmpty()) addView(segs(k.pick, { v.at }, marks) { v.at = it; v.fresh() }); para(k.ask)
             addView(row { if (v.draws) undo = btn("Desfazer linha") { v.undo() }.also { addView(it, lp(0, WC, 1f, dp(4))) }; addView(btn("Conferir", true) { val e = v.check(); if (e != null) toast(e) else keep(k, v.score!!.mean) }, lp(0, WC, 1f, dp(4))) }, lp(MP, WC).apply { setMargins(dp(4), 0, dp(4), 0) })
             addView(out, lp(MP, WC)); addView(btn("Outro exercício") { v.fresh() }, lp(MP, WC).apply { setMargins(dp(8), dp(8), dp(8), dp(4)) }); note("Dica", k.tip); redo() } }
     private fun keep(k: DrillView.Kind, mean: Float) { val n = prefs.getInt("vezes${k.name}", 0); val o = prefs.getFloat("melhor${k.name}", Float.MAX_VALUE); prefs.edit().putInt("vezes${k.name}", n + 1).putFloat("melhor${k.name}", min(o, mean)).apply() }

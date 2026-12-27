@@ -13,43 +13,72 @@ import javax.microedition.khronos.opengles.GL10
 import kotlin.math.*
 
 /** O que a placa de vídeo precisa para um quadro. Calculado na tela principal e entregue pronto. */
-class Shot3(m: Mesh3, s: Scene3, asp: Float, val fine: Boolean) {
+class Shot3(m: Mesh3, s: Scene3, asp: Float, val fine: Boolean, /** Para virar desenho: os fios marcam menos a luz. */ val calm: Boolean = false) { val real = s.real
     val view = s.cam.view(m, asp); val dir = s.lamp.dir(); val power = s.lamp.power; val hard = s.lamp.hard; val soft = s.lamp.soft; val map: FloatArray; val range: Float; val depth: Float; val blur: Float
     init { val (q, r) = s.lamp.map(m, view, asp); map = q; range = r; val d = sqrt((0 until 3).sumOf { (m.hi[it] - m.lo[it]).toDouble().pow(2) }).toFloat() * 1.02f; depth = 1 / d; val big = min(d, .6f); blur = big * (.075f * (1 - hard).pow(1.6f) + .003f) }
 }
+
+/** As contas do cabelo na placa de vídeo. g traz o lugar na mecha (lado, altura, largura e número); R é o realismo.
+ * Os fios nascem de um ruído esticado ao longo da mecha. De longe ele some aos poucos, para não cintilar. */
+internal object Fios { const val GL = """
+float ha(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+float ruido(vec2 p){ vec2 i=floor(p); vec2 f=p-i; f=f*f*(3.-2.*f); return mix(mix(ha(i),ha(i+vec2(1.,0.)),f.x),mix(ha(i+vec2(0.,1.)),ha(i+vec2(1.,1.)),f.x),f.y); }
+float ruido3(vec3 p){ float z=floor(p.z); float f=p.z-z; f=f*f*(3.-2.*f); return mix(ruido(p.xy+z*17.3),ruido(p.xy+z*17.3+17.3),f); }
+/* x: tom do fio; y: desvio do brilho; z: quanto do ponto está coberto (0 a 1) */
+vec3 fio(vec4 g,float dens,float R){ float r=smoothstep(.15,1.,R); float s=floor(g.w*255.+.5);
+ if(s>254.5){ vec3 q=g.xyz*300.; float w=length(fwidth(q)); float f=clamp(1.5-w*1.1,0.,1.); float n=mix(.5,ruido3(q*1.25),f); float m=mix(.5,ruido3(q*.35),clamp(1.5-w*.3,0.,1.)); return vec3((n-.5)*.55*r+(m-.5)*.3*r,0.,mix(1.,clamp((dens*2.6-n-.25)*2.2+.5,0.,1.),smoothstep(.2,.6,R))); }
+ float hw=max(g.z*25.5,.3); float a=g.x*hw*2.; float w=fwidth(a)+1e-4; float b=a+s*41.+(ruido(vec2(s*3.7,g.y*5.))-.5)*hw*.7*r; float f1=clamp(1.45-w/.42,0.,1.); float f2=clamp(1.5-w/1.9,0.,1.);
+ float n1=ruido(vec2(b/.42,g.y*6.+s)); float n2=ruido(vec2(b/1.9,g.y*3.5+s*2.)); float e=min(g.x,1.-g.x)*2.; float t=clamp((1.-g.y)/.30,0.,1.); float d=min(smoothstep(-.12,.62,e)*1.25,mix(.30,1.25,t)); float n=clamp((mix(.5,n1,f1)*.55+mix(.5,n2,f2)*.45-.5)*1.7+.5,0.,1.);
+ float soft=max(max(f1,f2)*.16,.06)+(1.-max(f1,f2))*.5; return vec3((n1-.5)*f1*.95*r+(n2-.5)*f2*.85*r,(n1-.5)*f1*.5+(n2-.5)*f2*.5,mix(1.,clamp((d-n)/soft*.5+.5,0.,1.),smoothstep(.22,.62,R))); }""" }
 
 /** Desenha o modelo com OpenGL ES 3, sem biblioteca. Um passe faz o mapa de sombra da luz principal, outro pinta. */
 class Stage3(private val fail: (String) -> Unit) : GLSurfaceView.Renderer {
     @Volatile var mesh: Mesh3? = null; @Volatile var shot: Shot3? = null; @Volatile var back = 0
     /** PELE: desenho sobre o corpo; nulo = sem textura. */ @Volatile var skin: Skin2D? = null; private val tex = SkinTex()
-    private var on: Mesh3? = null; private var vao = 0; private var bufs = IntArray(2); private var n = 0; private var paint = 0; private var dark = 0; private var sfbo = 0; private var stex = 0; private var size = 0; private var w = 1; private var h = 1; private var ready = false
+    private var on: Mesh3? = null; private var vao = 0; private var bufs = IntArray(2); private var n = 0; private var paint = 0; private var wig = 0; private var dark = 0; private var sbo = 0; private var strand: ByteArray? = null; private var sfbo = 0; private var stex = 0; private var size = 0; private var w = 1; private var h = 1; private var ready = false
     /** Aparelho mais lento: menos amostras na sombra enquanto o modelo se move. A imagem parada continua na melhor qualidade. */
     private var level = 0; private var last = 0L; private var sum = 0L; private var count = 0; val pace get() = level
-    private val vs = "#version 300 es\nlayout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec4 c; layout(location=3) in vec2 t; out vec2 vt; uniform mat4 uV,uP; uniform vec4 uC; out vec3 vp,vn,vc; void main(){ vt=t; vec4 q=uV*vec4(p,1.); vp=q.xyz; vn=mat3(uV)*n; vc=uC.a>.5?uC.rgb:min(pow(c.rgb,vec3(2.2))*1.55,vec3(1.)); gl_Position=uP*q; }"
-    private val fs = """#version 300 es
+    private fun vs(hair: Boolean) = "#version 300 es\nlayout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec4 c; layout(location=3) in vec2 t; ${if (hair) "layout(location=4) in vec4 g; out highp vec4 vg; out float va;" else ""} out vec2 vt; uniform mat4 uV,uP; uniform vec4 uC; out vec3 vp,vn,vc; void main(){ vt=t; ${if (hair) "vg=g; va=c.a*2.55;" else ""} vec4 q=uV*vec4(p,1.); vp=q.xyz; vn=mat3(uV)*n; vc=uC.a>.5?uC.rgb:min(pow(c.rgb,vec3(2.2))*1.55,vec3(1.)); gl_Position=uP*q; }"
+    private fun fs(hair: Boolean) = """#version 300 es
 precision highp float; precision highp sampler2DShadow;
-in vec3 vp,vn,vc; out vec4 o; uniform vec3 uL; uniform vec4 uI; uniform mat4 uS; uniform vec4 uB; uniform int uN; uniform sampler2DShadow uM; in vec2 vt; uniform sampler2D uK; uniform float uT;
-void main(){ vec3 A=vc; if(uT>.5){ vec4 k=texture(uK,vt); if(k.a>.002) A=A*(1.-k.a)+pow(k.rgb/k.a,vec3(2.2))*k.a; } vec3 N=normalize(vn); vec3 V=normalize(-vp); float v=dot(N,V); if(v<0.) N-=2.*v*V; float d=dot(N,uL); float w=(1.-uI.y)*.12; float k=max((d+w)/(1.+w),0.); k=pow(k,1.+w); float sh=1.;
- if(k>0.){ vec3 q=(uS*vec4(vp+N*uB.w,1.)).xyz; vec3 g=mat3(uS)*N; g.z=min(g.z,-uB.z*.15); float a=6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); sh=0.;
+in vec3 vp,vn,vc; out vec4 o; uniform vec3 uL; uniform vec4 uI; uniform mat4 uS; uniform vec4 uB; uniform int uN; uniform sampler2DShadow uM; in vec2 vt; uniform sampler2D uK; uniform float uT; uniform vec3 uR,uQ;
+${if (hair) "in vec4 vg; in float va;" + Fios.GL else ""}
+float sombra(vec3 N){ vec3 q=(uS*vec4(vp+N*uB.w,1.)).xyz; vec3 g=mat3(uS)*N; g.z=min(g.z,-uB.z*.15); float a=6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); float sh=0.;
   for(int i=0;i<uN;i++){ float r=sqrt((float(i)+.5)/float(uN)); float t=a+float(i)*2.3999632; vec2 e=vec2(cos(t),sin(t))*r*uB.x; sh+=texture(uM,vec3(q.xy+e,q.z-uB.y*dot(e,g.xy)/g.z-uB.z*.0012)); }
-  sh/=float(uN); }
- vec3 H=normalize(uL+V); float s=pow(max(dot(N,H),0.),mix(10.,34.,uI.y))*.07*step(0.,d); float amb=uI.z*(.72+.34*N.y)*(.62+.5*max(dot(N,V),0.));
- vec3 c=A*(amb+uI.x*k*sh)+uI.x*s*sh; c=mix(c,1.-exp(-(c-.7)/.3)*.3,step(.7,c)); o=vec4(mix(12.92*c,1.055*pow(max(c,1e-5),vec3(1./2.4))-.055,step(.0031308,c)),1.); }"""
+  return sh/float(uN); }
+void main(){ vec3 A=vc; vec3 N=normalize(vn); vec3 V=normalize(-vp); float v=dot(N,V); if(v<0.) N-=2.*v*V; float d=dot(N,uL); vec3 c; ${if (hair) HAIR else BODY}
+ c=mix(c,1.-exp(-(c-.7)/.3)*.3,step(.7,c)); o=vec4(mix(12.92*c,1.055*pow(max(c,1e-5),vec3(1./2.4))-.055,step(.0031308,c)),${if (hair) "clamp(f.z,0.,1.)" else "1."}); }"""
     private val vd = "#version 300 es\nlayout(location=0) in vec3 p; uniform mat4 uV,uS; void main(){ gl_Position=vec4((uS*(uV*vec4(p,1.))).xyz*2.-1.,1.); }"
     private val fd = "#version 300 es\nprecision mediump float; void main(){}"
 
+    private companion object {
+        const val BODY = """if(uT>.5){ vec4 k=texture(uK,vt); if(k.a>.002) A=A*(1.-k.a)+pow(k.rgb/k.a,vec3(2.2))*k.a; } float w=(1.-uI.y)*.12; float k=max((d+w)/(1.+w),0.); k=pow(k,1.+w); float sh=k>0.?sombra(N):1.;
+ vec3 H=normalize(uL+V); float s=pow(max(dot(N,H),0.),mix(10.,34.,uI.y))*.07*step(0.,d); float amb=uI.z*(.72+.34*N.y)*(.62+.5*max(dot(N,V),0.));
+ c=A*(amb+uI.x*k*sh)+uI.x*s*sh;"""
+        /** Cabelo: a luz desliza ao longo do fio. No desenho, sombra em dois tons e uma faixa de brilho; no real, dois brilhos suaves que acompanham os fios. */
+        const val HAIR = """float R=uR.x; float calm=1.-.6*uR.y; vec3 f=fio(vg,va,R); if(f.z<uR.z) discard; float re=smoothstep(.1,.8,R); A=mix(A,mix(vec3(dot(A,vec3(.3,.59,.11))),A,.86)*.66,re)*max(.12,1.+f.x*calm);
+ vec3 px=dFdx(vp),py=dFdy(vp); float ax=dFdx(vg.x),ay=dFdy(vg.x); vec3 T=px*ay-py*ax; float dt=dFdx(vg.y)*ay-dFdy(vg.y)*ax; float tl=length(T); T=tl>1e-9&&vg.w<.998?T/tl*(dt<0.?-1.:1.):normalize(cross(N,vec3(1.,.01,0.))); T=normalize(T-N*dot(T,N));
+ float w=mix((1.-uI.y)*.12,.30,re); float k=max((d+w)/(1.+w),0.); float two=smoothstep(.16,.34,k)*.78+k*.18; float tl2=dot(T,uL); float kk=mix(k,k*sqrt(max(0.,1.-tl2*tl2))*1.18,.55*re); k=mix(two,kk,smoothstep(0.,.55,R)); float sh=k>0.?sombra(N):1.;
+ vec3 H=normalize(uL+V); float face=smoothstep(-.05,.45,d)*smoothstep(-.1,.3,dot(N,V)+.15); vec3 T1=normalize(T+N*(f.y*.42*calm-.10)); vec3 T2=normalize(T+N*(f.y*.50*calm+.16)); float h1=dot(T1,H),h2=dot(T2,H); float s1=pow(max(0.,1.-h1*h1),mix(40.,120.,uI.y)*.5),s2=pow(max(0.,1.-h2*h2),26.);
+ float zig=(ha(vec2(floor(vg.w*255.+.5),3.))-.5)*.05+(abs(fract(vg.x*2.)-.5)-.25)*.09; float ring=dot(normalize(vp-uQ),H)+zig; float band=smoothstep(.835,.845,ring)*smoothstep(.925,.915,ring-zig*1.6)*smoothstep(.1,.3,d)*step(vg.w,.998);
+ vec3 glow=mix((A*.9+.10)*band*.8,(vec3(.05)+A*.75)*s1*(.55+.9*max(f.y+.5,0.))+A*.62*s2,re)*face*calm*(vg.w>.998?.3:1.); float amb=uI.z*(.72+.34*N.y)*(.62+.5*max(dot(N,V),0.));
+ c=A*(amb+uI.x*k*sh)+uI.x*glow*sh;"""
+    }
+
     override fun onSurfaceCreated(g: GL10?, c: EGLConfig?) { on = null; ready = false; size = 0; vao = 0; sfbo = 0; stex = 0; last = 0; tex.lost()
-        try { paint = program(vs, fs); dark = program(vd, fd); ready = true } catch (e: IllegalStateException) { fail(e.message ?: "erro") } }
+        strand = null; sbo = 0; try { paint = program(vs(false), fs(false)); wig = program(vs(true), fs(true)); dark = program(vd, fd); ready = true } catch (e: IllegalStateException) { fail(e.message ?: "erro") } }
     private fun program(v: String, f: String): Int { val p = glCreateProgram(); for ((t, s) in listOf(GL_VERTEX_SHADER to v, GL_FRAGMENT_SHADER to f)) { val i = glCreateShader(t); glShaderSource(i, s); glCompileShader(i); val r = IntArray(1); glGetShaderiv(i, GL_COMPILE_STATUS, r, 0); check(r[0] != 0) { "sombreador: " + glGetShaderInfoLog(i) }; glAttachShader(p, i); glDeleteShader(i) }; glLinkProgram(p); val r = IntArray(1); glGetProgramiv(p, GL_LINK_STATUS, r, 0); check(r[0] != 0) { "sombreador: " + glGetProgramInfoLog(p) }; return p }
     override fun onSurfaceChanged(g: GL10?, a: Int, b: Int) { w = max(1, a); h = max(1, b) }
     private var made: IntArray? = null; private var flat = IntArray(0); private var raw: ByteBuffer? = null
     /** Leva a malha para a placa de vídeo. Enquanto o corpo se mexe só os pontos mudam, então a lista de triângulos fica como estava. */
     private fun upload(m: Mesh3) { if (vao == 0) { val v = IntArray(1); glGenVertexArrays(1, v, 0); vao = v[0]; glGenBuffers(2, bufs, 0); made = null }; val nv = m.pos.size / 3; if (flat.size < nv * 5) { flat = IntArray(nv * 5); raw = ByteBuffer.allocateDirect(nv * 20).order(ByteOrder.nativeOrder()) }
-        val p = m.pos; val q = m.nor; val c = m.col; fun b(x: Float) = (x * 127).toInt() and 255
-        for (i in 0 until nv) { val o = i * 5; val g = i * 3; flat[o] = p[g].toRawBits(); flat[o + 1] = p[g + 1].toRawBits(); flat[o + 2] = p[g + 2].toRawBits(); flat[o + 3] = b(q[g]) or (b(q[g + 1]) shl 8) or (b(q[g + 2]) shl 16); flat[o + 4] = if (c == null) -1 else (c[i * 4].toInt() and 255) or (c[i * 4 + 1].toInt() and 255 shl 8) or (c[i * 4 + 2].toInt() and 255 shl 16) or (c[i * 4 + 3].toInt() shl 24) }
+        val p = m.pos; val q = m.nor; val c = m.col; fun b(x: Float) = (x * 511).toInt() and 1023
+        for (i in 0 until nv) { val o = i * 5; val g = i * 3; flat[o] = p[g].toRawBits(); flat[o + 1] = p[g + 1].toRawBits(); flat[o + 2] = p[g + 2].toRawBits(); flat[o + 3] = b(q[g]) or (b(q[g + 1]) shl 10) or (b(q[g + 2]) shl 20); flat[o + 4] = if (c == null) -1 else (c[i * 4].toInt() and 255) or (c[i * 4 + 1].toInt() and 255 shl 8) or (c[i * 4 + 2].toInt() and 255 shl 16) or (c[i * 4 + 3].toInt() shl 24) }
         val r = raw!!; r.clear(); r.asIntBuffer().put(flat, 0, nv * 5); r.limit(nv * 20); glBindVertexArray(vao); glBindBuffer(GL_ARRAY_BUFFER, bufs[0]); glBufferData(GL_ARRAY_BUFFER, nv * 20, r, GL_DYNAMIC_DRAW)
         if (made !== m.idx) { val x = ByteBuffer.allocateDirect(m.idx.size * 4).order(ByteOrder.nativeOrder()); x.asIntBuffer().put(m.idx); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, bufs[1]); glBufferData(GL_ELEMENT_ARRAY_BUFFER, x.capacity(), x, GL_STATIC_DRAW); made = m.idx }
-        glEnableVertexAttribArray(0); glVertexAttribPointer(0, 3, GL_FLOAT, false, 20, 0); glEnableVertexAttribArray(1); glVertexAttribPointer(1, 3, GL_BYTE, true, 20, 12); glEnableVertexAttribArray(2); glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, true, 20, 16); tex.points(m); glBindVertexArray(0); n = m.idx.size; on = m }
+        glEnableVertexAttribArray(0); glVertexAttribPointer(0, 3, GL_FLOAT, false, 20, 0); glEnableVertexAttribArray(1); glVertexAttribPointer(1, 4, GL_INT_2_10_10_10_REV, true, 20, 12); glEnableVertexAttribArray(2); glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, true, 20, 16); tex.points(m); hair(m); glBindVertexArray(0); n = m.idx.size; on = m }
+    /** O lugar de cada ponto na mecha (atributo 4). Só sobe quando o cabelo muda, não a cada pose. */
+    private fun hair(m: Mesh3) { val g = m.strand; if (g == null) { glDisableVertexAttribArray(4); return }; if (sbo == 0) { val i = IntArray(1); glGenBuffers(1, i, 0); sbo = i[0] }; glBindBuffer(GL_ARRAY_BUFFER, sbo); if (strand !== g) { val b = ByteBuffer.allocateDirect(g.size).order(ByteOrder.nativeOrder()); b.put(g); b.position(0); glBufferData(GL_ARRAY_BUFFER, g.size, b, GL_STATIC_DRAW); strand = g }; glEnableVertexAttribArray(4); glVertexAttribPointer(4, 4, GL_UNSIGNED_BYTE, true, 4, 0) }
     private fun shadow(want: Int) { if (size == want) return; size = want; if (stex != 0) { glDeleteTextures(1, intArrayOf(stex), 0); glDeleteFramebuffers(1, intArrayOf(sfbo), 0) }; val i = IntArray(1); glGenTextures(1, i, 0); stex = i[0]; glBindTexture(GL_TEXTURE_2D, stex); glTexStorage2D(GL_TEXTURE_2D, 1, GL_DEPTH_COMPONENT24, want, want)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL)
         glGenFramebuffers(1, i, 0); sfbo = i[0]; glBindFramebuffer(GL_FRAMEBUFFER, sfbo); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, stex, 0); glDrawBuffers(1, intArrayOf(GL_NONE), 0); glReadBuffer(GL_NONE) }
@@ -58,9 +87,14 @@ void main(){ vec3 A=vc; if(uT>.5){ vec4 k=texture(uK,vt); if(k.a>.002) A=A*(1.-k
         if (go) { if (on !== m) upload(m!!); shadow(if (s!!.fine || level == 0) 2048 else 1024); glBindVertexArray(vao); glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDisable(GL_CULL_FACE); glDisable(GL_BLEND)
             glBindFramebuffer(GL_FRAMEBUFFER, sfbo); glViewport(0, 0, size, size); glClear(GL_DEPTH_BUFFER_BIT); glUseProgram(dark); mat(dark, "uV", s.view.v); mat(dark, "uS", s.map); glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(1.5f, 3f); glDrawElements(GL_TRIANGLES, n, GL_UNSIGNED_INT, 0); glDisable(GL_POLYGON_OFFSET_FILL) }
         glBindFramebuffer(GL_FRAMEBUFFER, fbo); glViewport(0, 0, w, h); glClearColor((back shr 16 and 255) / 255f, (back shr 8 and 255) / 255f, (back and 255) / 255f, 1f); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT); if (!go) return; s!!
+        val from = m!!.hairAt.coerceIn(0, n); if (from > 0) { pass(paint, m, s); glDrawElements(GL_TRIANGLES, from, GL_UNSIGNED_INT, 0) }
+        // as pontas dos fios somem aos poucos: com bordas suavizadas, a placa mistura as amostras em vez de serrilhar
+        if (from < n) { pass(wig, m, s); val q = IntArray(1); glGetIntegerv(GL_SAMPLES, q, 0); glUniform3f(glGetUniformLocation(wig, "uR"), s.real, if (s.calm) 1f else 0f, if (q[0] > 1) .1f else .5f); val e = m.crown?.let { M4.at(s.view.v, it[0], it[1], it[2]) } ?: FloatArray(3); glUniform3f(glGetUniformLocation(wig, "uQ"), e[0], e[1], e[2]); glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE); glColorMask(true, true, true, false); glDrawElements(GL_TRIANGLES, n - from, GL_UNSIGNED_INT, from * 4); glColorMask(true, true, true, true); glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE) }; glBindVertexArray(0) }
+    /** Liga um dos programas de pintura e entrega a luz, a câmera e o mapa de sombra. */
+    private fun pass(paint: Int, m: Mesh3, s: Shot3) {
         fun at(k: String) = glGetUniformLocation(paint, k)
-        glUseProgram(paint); mat(paint, "uV", s.view.v); mat(paint, "uP", s.view.p); mat(paint, "uS", s.map); glUniform3f(at("uL"), s.dir[0], s.dir[1], s.dir[2]); glUniform4f(at("uI"), s.power, s.hard, s.soft, 0f); if (m!!.col == null) glUniform4f(at("uC"), .6f, .565f, .52f, 1f) else glUniform4f(at("uC"), 0f, 0f, 0f, 0f)
-        val k = s.depth * s.range * 2; glUniform4f(at("uB"), max(s.blur / (2 * s.range), 1f / size), k * k, s.depth, 2.2f * 2 * s.range / size + .0004f); glUniform1i(at("uN"), if (s.fine) 40 else intArrayOf(12, 6, 3)[level]); glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, stex); glUniform1i(at("uM"), 0); tex.bind(paint, if (m.uv != null) skin else null); glDrawElements(GL_TRIANGLES, n, GL_UNSIGNED_INT, 0); glBindVertexArray(0) }
+        glUseProgram(paint); mat(paint, "uV", s.view.v); mat(paint, "uP", s.view.p); mat(paint, "uS", s.map); glUniform3f(at("uL"), s.dir[0], s.dir[1], s.dir[2]); glUniform4f(at("uI"), s.power, s.hard, s.soft, 0f); if (m.col == null) glUniform4f(at("uC"), .6f, .565f, .52f, 1f) else glUniform4f(at("uC"), 0f, 0f, 0f, 0f)
+        val k = s.depth * s.range * 2; glUniform4f(at("uB"), max(s.blur / (2 * s.range), 1f / size), k * k, s.depth, 2.2f * 2 * s.range / size + .0004f); glUniform1i(at("uN"), if (s.fine) 40 else intArrayOf(12, 6, 3)[level]); glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, stex); glUniform1i(at("uM"), 0); tex.bind(paint, if (m.uv != null) skin else null) }
     private fun mat(p: Int, k: String, m: FloatArray) = glUniformMatrix4fv(glGetUniformLocation(p, k), 1, false, m, 0)
 
     /** Fotografa a cena fora da tela, com as bordas suavizadas. Roda na linha da placa de vídeo. */
@@ -98,9 +132,9 @@ class View3(x: Context, private val s: Scene3, fail: (String) -> Unit) : GLSurfa
         MotionEvent.ACTION_POINTER_DOWN -> anchor(e)
         MotionEvent.ACTION_POINTER_UP -> anchor(e, e.actionIndex)
         MotionEvent.ACTION_MOVE -> { val px = lx; val py = ly; val pd = ld; anchor(e); val dx = lx - px; val dy = ly - py; val m = stage.mesh ?: return true; val side = e.buttonState and (MotionEvent.BUTTON_SECONDARY or MotionEvent.BUTTON_TERTIARY or MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_STYLUS_SECONDARY) != 0
-            if (e.pointerCount > 1 || pan || side) { s.cam.pan(dx / height, dy / height, m, asp); if (pd > dp(20) && ld > 0) s.cam.scale(ld / pd) } else { val k = 200f / min(width, height); s.cam.turn(dx * k, dy * k) }; moved() }
+            if (e.pointerCount > 1 || pan || side) { s.cam.pan(dx / height, dy / height, m, asp); if (pd > dp(20) && ld > 0) s.cam.scaleAt(ld / pd, (lx - width / 2f) / height, (ly - height / 2f) / height, m, asp) } else { val k = 200f / min(width, height); s.cam.turn(dx * k, dy * k) }; moved() }
         MotionEvent.ACTION_UP -> performClick() }
         return true }
-    override fun onGenericMotionEvent(e: MotionEvent): Boolean { if (e.actionMasked != MotionEvent.ACTION_SCROLL) return super.onGenericMotionEvent(e); zoom(1.12f.pow(e.getAxisValue(MotionEvent.AXIS_VSCROLL))); return true }
+    override fun onGenericMotionEvent(e: MotionEvent): Boolean { if (e.actionMasked != MotionEvent.ACTION_SCROLL) return super.onGenericMotionEvent(e); val m = stage.mesh ?: return true; s.cam.scaleAt(1.12f.pow(e.getAxisValue(MotionEvent.AXIS_VSCROLL)), (e.x - width / 2f) / height, (e.y - height / 2f) / height, m, asp); moved(); return true }
     override fun onKeyDown(k: Int, e: KeyEvent): Boolean { when (k) { KeyEvent.KEYCODE_DPAD_LEFT -> s.cam.turn(-5f, 0f); KeyEvent.KEYCODE_DPAD_RIGHT -> s.cam.turn(5f, 0f); KeyEvent.KEYCODE_DPAD_UP -> s.cam.turn(0f, -5f); KeyEvent.KEYCODE_DPAD_DOWN -> s.cam.turn(0f, 5f); KeyEvent.KEYCODE_PLUS, KeyEvent.KEYCODE_EQUALS -> s.cam.scale(1.15f); KeyEvent.KEYCODE_MINUS -> s.cam.scale(1 / 1.15f); else -> return super.onKeyDown(k, e) }; moved(); return true }
 }

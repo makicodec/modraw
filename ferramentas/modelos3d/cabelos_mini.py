@@ -1,4 +1,4 @@
-"""Miniaturas dos penteados para a tela do app, todas com a cabeça do mesmo tamanho. Uso: cabelos_mini.py saida.jpg pasta (as malhas vêm de HairTestKt previa, com os nomes dos tipos no fim para saírem todas na mesma cor)"""
+"""ANTIGO: não mostra o brilho nem os fios novos; as miniaturas do app agora saem de cabelos_tela.py. Miniaturas dos penteados para a tela do app, todas com a cabeça do mesmo tamanho. Uso: cabelos_mini.py saida.jpg pasta (as malhas vêm de HairTestKt previa, com os nomes dos tipos no fim para saírem todas na mesma cor)"""
 import sys,os; sys.path[:0]=[os.path.dirname(os.path.abspath(__file__))]
 import numpy as np; from PIL import Image
 from cabelos_ver import draw

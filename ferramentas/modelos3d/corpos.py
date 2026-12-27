@@ -42,12 +42,26 @@ for i,v in enumerate(soft):
 Bn=np.linalg.solve(L,Bn); print('pontos alisados',len(S))
 def pack(D):
     v=D[sel].copy(); v[S]=Bn@v; return np.vstack([v,JM@D]).reshape(-1)*.1
-Bs=np.stack([pack(m.v+m.full(g,a,x,w)) for g in G for a in A for x in M for w in M]); Hs=np.stack([pack(m.t(f'height/{g}-{a}-{x}muscle-{w}weight-{h}height')) for h in('min','max') for g in G for a in A for x in M for w in M]); mean=Bs.mean(0); X=np.vstack([Bs-mean,Hs]); U,Sg,W=np.linalg.svd(X,full_matrices=False); C=U[:,:K]*Sg[:K]; W=W[:K]; k=np.abs(C).max(0); C/=k; W=W*k[:,None]; e=np.linalg.norm((X-C@W).reshape(len(X),-1,3),axis=2)*1000; print('erro mm: máx',e.max().round(2),'99,9%',np.percentile(e,99.9).round(3))
 # pesos: até 4 ossos por ponto
 wt=np.zeros((len(m.v),len(BONES)))
 for n,l in m.w.items():
     for i,w in l: wt[int(i),BI[home(n)]]+=w
 wt[ey]=0; wt[ey,BI['head']]=1; wt=wt[sel]
+# os extremos do MakeHuman, amaciados: o "forte e pesado" dele é um fisiculturista de braço de 50 cm, e o "forte de peso médio" quase não muda o braço
+from proporcao import Fit
+U=lambda g,a,x,w:m.v+m.full(g,a,x,w)
+def corner(g,a,x,w):
+    if x!='max': return U(g,a,x,w)
+    top=U(g,a,'max','max'); return U(g,a,'average','average')*.38+top*.62 if w=='max' else U(g,a,'max',w)*(q:=.55 if w=='average' else .75)+top*(1-q)
+fit=Fit(Q,wt,nv); VAL=lambda g,a,x,w:(G.index(g),A.index(a),M.index(x)-1,M.index(w)-1); ALL=[(g,a,x,w) for g in G for a in A for x in M for w in M]
+fit.setchin(pack(U('male','young','average','average')).reshape(-1,3)); tall=lambda x:np.ptp(x.reshape(-1,3)[:13380,1])
+def body(c,h=None):
+    d=corner(*c)
+    if h:       # os alvos de altura vão de 1,2 a 2,4 m; aqui param perto dos limites da barra do app
+        L_=[m.t(f'height/{c[0]}-{A_}-{x}muscle-{w}weight-{h}height') for A_ in(c[1],'young') for x,w in((c[2],c[3]),('average',c[3]),('average','average'))]; e=next(q for q in L_ if np.abs(q).max()>.5)      # alguns alvos vêm vazios: usa o vizinho
+        a=tall(pack(d)); z=tall(pack(d+e)); d=d+e*(((1.37 if h=='min' else 2.12)-a)/(z-a))
+    return fit.fix(pack(d).reshape(-1,3),*VAL(*c)).reshape(-1)
+Bs=np.stack([body(c) for c in ALL]); Hs=np.stack([body(c,h)-Bs[i] for h in('min','max') for i,c in enumerate(ALL)]); print('corpos ajustados',flush=True); mean=Bs.mean(0); X=np.vstack([Bs-mean,Hs]); U,Sg,W=np.linalg.svd(X,full_matrices=False); C=U[:,:K]*Sg[:K]; W=W[:K]; k=np.abs(C).max(0); C/=k; W=W*k[:,None]; e=np.linalg.norm((X-C@W).reshape(len(X),-1,3),axis=2)*1000; print('erro mm: máx',e.max().round(2),'99,9%',np.percentile(e,99.9).round(3))
 def four(w):
     i=np.argsort(-w,1)[:,:4]; v=np.take_along_axis(w,i,1); v/=np.maximum(v.sum(1,keepdims=True),1e-9); q=np.floor(v*255+1e-6).astype(int); q[:,0]+=255-q.sum(1); i=np.where(q>0,i,0); return i,q
 def zz(d): return np.where(d>=0,2*d,-2*d-1).astype(np.uint32)
@@ -69,9 +83,12 @@ def knn(a,v,n):
     return I,D**.5
 canon=Bs[M.index('average')*3+M.index('average')].reshape(-1,3)     # homem jovem, músculos e peso médios
 a,f=dec(canon[:13380],tri[(tri<13380).all(1)],1900); I,_=knn(a,canon[:13380],1); I=I[:,0]; pt=I[f]; pt=pt[(pt[:,0]!=pt[:,1])&(pt[:,1]!=pt[:,2])&(pt[:,0]!=pt[:,2])]
-bi,bw=four(wt); s=b'MC02'+struct.pack('<7i',nv,len(Q),len(BONES),len(JX),K,len(pt),len(Bs))+pts(mean.reshape(-1,3))+C.astype('<f4').tobytes()
+bi,bw=four(wt); s=b'MC03'+struct.pack('<7i',nv,len(Q),len(BONES),len(JX),K,len(pt),len(Bs))+pts(mean.reshape(-1,3))+C.astype('<f4').tobytes()
 for i in range(K): p=W[i].reshape(-1,3); q=np.round(p/5e-5).astype(np.int64); s+=diff(q)
-s+=raw(bi)+raw(bw)+diff(Q)+diff(pt); save('corpo.mc',s)
+s+=raw(bi)+raw(bw)+diff(Q)+diff(pt); from relevo import field
+re_=field(canon,Q,nv,wt,sum(np.bincount([int(i) for i,_ in m.w['breast.'+z]],[x for _,x in m.w['breast.'+z]],len(m.v)) for z in 'LR')[sel][:13380]); i8=lambda x:(np.round(x/.04).clip(-127,127).astype(np.int64)%256).astype(np.uint8).tobytes()
+corpo=s+struct.pack('<i',len(re_[0])-nv-len(Q))+i8(re_[3])+i8(re_[4])+(re_[5]*255).round().astype(np.uint8).tobytes(); save('corpo.mc',corpo)
+if os.environ.get('SO_CORPO'): sys.exit()
 # ---- músculos: leva o Écorché para a postura do corpo médio, osso por osso
 P=glb.load(sys.argv[2]); N={p['name']:p for p in P}; nbn=len(BONES); MJ=canon[nv:nv+nbn]; tips={j:canon[nv+nbn+i] for i,j in enumerate(JX)}
 def end(n,ax,hi,f=.06): v=N[n]['v']; k=v[:,ax]; r=np.ptp(k)*f; return v[k>k.max()-r].mean(0) if hi else v[k<k.min()+r].mean(0)
@@ -168,6 +185,7 @@ for p in ps:
 V=np.vstack(V);TT=np.vstack(TT);CC=np.vstack(CC);WW=np.vstack(WW); M4=np.einsum('vb,bij->vij',np.vstack(GG),T); V2=np.einsum('vij,vj->vi',M4,np.c_[V,np.ones(len(V))])[:,:3]
 el=lambda v:np.linalg.norm(v[TT[:,[0,1,2]]]-v[TT[:,[1,2,0]]],axis=2); st=(el(V2)/np.maximum(el(V),1e-4)).max(1); fo=np.repeat(np.arange(len(NM)),[x[4] for x in NM]); lon=el(V2).max(1)
 print('mais esticados',[(NM[i][0],round(float(st[fo==i].max()),1),int((st[fo==i]>2.6).sum()),np.round(V[NM[i][2]:NM[i][2]+NM[i][3]].mean(0),2).tolist()) for i in np.argsort([-((st[fo==i]>2.6)&(lon[fo==i]>.012)).sum() for i in range(len(NM))])[:22]])
+if os.environ.get('GUARDA'): np.savez(os.environ['GUARDA'],V2=V2,TT=TT,canon=canon,Q=Q,wt=wt,nv=nv,fo=fo,nomes=np.array([x[0] for x in NM]),camada=np.array([x[1] for x in NM]),breast=brk,Bs=Bs)
 # ordena os pontos pela ordem de uso, para comprimir melhor
 _,first=np.unique(TT.reshape(-1),return_index=True); o=TT.reshape(-1)[np.sort(first)]; mp=np.full(len(V2),-1); mp[o]=np.arange(len(o)); V2=V2[o];TT=mp[TT];CC=CC[o];WW=WW[o]
 # cada ponto do músculo acompanha 4 pontos da pele quando o tipo de corpo muda; o peito fica de fora, para a gordura dele não inchar o músculo

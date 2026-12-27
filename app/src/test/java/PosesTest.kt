@@ -10,7 +10,7 @@ fun main() {
     for (s in 0L..500L) { val o = Poses.order(all, 23, Random(s)); firsts.add(o[0]); for (k in 0 until 21 step 7) if (o.subList(k, k + 7).toSet().size != 7) rep = false; if (o.zipWithNext().any { it.first == it.second }) seg = false }
     ok("só repete depois de usar todas", rep); ok("nunca a mesma duas vezes seguidas", seg); ok("a primeira varia", firsts.size == 7); ok("pasta vazia e uma imagem só", Poses.order(listOf(), 5, Random(1)).isEmpty() && Poses.order(listOf("a"), 3, Random(1)) == listOf("a", "a", "a"))
     val p = PoseSet.starters(); ok("prontas: " + p.joinToString("; ") { it.name + " " + it.text() }, p[0].times() == List(10) { 30_000L } && p[1].times() == List(5) { 60_000L } + List(4) { 120_000L } + List(2) { 300_000L } && p[2].times() == List(5) { 60_000L } + List(2) { 300_000L } + List(2) { 600_000L })
-    ok("guardar sessões prontas", PoseSet.decode(PoseSet.encode(p)).map { it.name + it.text() } == p.map { it.name + it.text() } && PoseSet.decode("lixo").size == 3)
+    ok("guardar sessões prontas", PoseSet.decode(PoseSet.encode(p)).map { it.name + it.text() } == p.map { it.name + it.text() } && PoseSet.decode("lixo").size == p.size)
     val q = Poses.plan(all, p[0], true, Random(3)); ok("espelho ao acaso", q.any { it.flip } && q.any { !it.flip } && Poses.plan(all, p[0], false, Random(3)).none { it.flip })
     val dir = File(System.getProperty("java.io.tmpdir"), "poses-teste-${System.nanoTime()}").apply { mkdirs() }
     val s = Session(File(dir, "5.sessao")); s.at = 5; s.name = "Aquecimento çã"; s.rest = 5000; s.w = 10; s.h = 20; s.poses.addAll(q.map { Pose("content://a/b%20c d", it.ms, it.flip) }); s.idx = 3; s.save(); val r = Session.open(dir, "5")!!

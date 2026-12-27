@@ -39,7 +39,7 @@ class StudyDesk(private val a: EditorActivity, private val ed: Ed, private val c
     val blind get() = st?.kind == Ex.MEMORIA && st.open
     val run: Session? = st?.takeIf { it.open }?.let { Session.open(root(a), it.more["sessao"]) }
     var clock: Clock? = null; private set; private var work = Clock(longArrayOf(0)); private val past = st?.ms ?: 0L; private var asleep = false; private var visible = true; private var last = 0L
-    private var root: FrameLayout? = null; private var pill: LinearLayout? = null; private var tTime: TextView? = null; private var tBlock: TextView? = null; private var bPause: IconBtn? = null
+    private var root: FrameLayout? = null; private var pill: LinearLayout? = null; private var wish: TextView? = null; private var wished = true; private var tTime: TextView? = null; private var tBlock: TextView? = null; private var bPause: IconBtn? = null
     var chime: (Clock.Ev) -> Unit = { Chime.play(it) }
     /** Tela dividida em tons e guia de luz (ToneSplit.kt). */
     val tone = ToneSplit(a, ed, cv, this)
@@ -74,7 +74,7 @@ class StudyDesk(private val a: EditorActivity, private val ed: Ed, private val c
 
     /* ---------- telas ---------- */
     fun attach(r: FrameLayout) { root = r; views(); tone.attach(r); guide.attach(r) }
-    private fun views() { val r = root ?: return; panel?.let { r.removeView(it) }; panel = null; pill?.let { it.removeCallbacks(tick); r.removeView(it) }; pill = null; val at = r.indexOfChild(cv) + 1
+    private fun views() { val r = root ?: return; panel?.let { r.removeView(it) }; panel = null; pill?.let { it.removeCallbacks(tick); r.removeView(it) }; pill = null; wish?.let { r.removeView(it) }; wish = null; val at = r.indexOfChild(cv) + 1
         look?.let { (it.parent as? ViewGroup)?.removeView(it); r.addView(it, at, FrameLayout.LayoutParams(MP, MP)) }
         if (ref.open) { panel = RefPanel(a, ref, { cv.busy }, { pick() }, { k -> if (k == RefPanel.REDO) views(); a.insets(); if (k != RefPanel.MOVE) savePrefs(); if (k == RefPanel.REDO || k == RefPanel.DONE && ref.dock) cv.fit() }, { close() }).also { r.addView(it, at, FrameLayout.LayoutParams(1, 1)) } }
         clock?.let { c -> val phone = a.resources.configuration.screenWidthDp < 600
@@ -84,12 +84,14 @@ class StudyDesk(private val a: EditorActivity, private val ed: Ed, private val c
                 bPause = null
                 if (stage == Stage.LOOK) { addView(a.btn(if (held == null) "Começar a desenhar" else "Esconder", true) { endLook() }.apply { minHeight = dp(36) }, lp(WC, WC, 0f, dp(4))); return@row }
                 if (stage == Stage.REST) { addView(a.btn("Próxima agora", true) { skip() }.apply { minHeight = dp(36) }, lp(WC, WC, 0f, dp(4))); addView(a.btn("Encerrar sessão") { endRun() }.apply { minHeight = dp(36) }, lp(WC, WC, 0f, dp(4))); return@row }
+                if (st?.more?.get("pedido") != null) addView(a.btn("Pedido") { wished = !wished; wish?.visibility = if (wished) View.VISIBLE else View.GONE }.apply { minHeight = dp(36) }, lp(WC, WC, 0f, dp(4)))
                 bPause = a.icon("pause", "Pausar cronômetro") { toggle() }.also { addView(it) }; if (c.plan[0] > 0) addView(a.icon("skip", if (run != null) "Ir para a próxima pose" else "Pular bloco") { skip() })
                 if (!phone) { val p = ed.prefs; fun on() = p.getBoolean("studySound", true)
                     addView(a.icon(if (on()) "sound" else "mute", "Som do cronômetro") { v -> p.edit().putBoolean("studySound", !on()).apply(); (v as IconBtn).set(if (on()) "sound" else "mute"); a.hint(if (on()) "Som ligado" else "Som desligado") }) }
                 if (blind && st!!.more["dica"] != "nao") { val n = HINTS - hints(); addView(a.btn(if (n > 0) "Dica ($n)" else "Sem dicas") { hint() }.apply { minHeight = dp(36); isEnabled = n > 0; if (n <= 0) setTextColor(Th.p.muted); contentDescription = "Ver dica" }, lp(WC, WC, 0f, dp(4))) }
                 if (run != null) addView(a.btn("Encerrar sessão") { endRun() }.apply { minHeight = dp(36) }, lp(WC, WC, 0f, dp(4))) else addView(a.btn("Terminei", true) { finish() }.apply { minHeight = dp(36) }, lp(WC, WC, 0f, dp(4))); if (st == null) addView(a.icon("close", "Fechar cronômetro", false, 40) { clock = null; views() }) }
-            r.addView(pill, at + (if (panel != null) 1 else 0) + if (look != null) 1 else 0, FrameLayout.LayoutParams(WC, dp(48), Gravity.TOP or Gravity.START)); show(); if (!c.paused && !c.over) pill!!.post(tick) } }
+            r.addView(pill, at + (if (panel != null) 1 else 0) + if (look != null) 1 else 0, FrameLayout.LayoutParams(WC, dp(48), Gravity.TOP or Gravity.START)); show(); if (!c.paused && !c.over) pill!!.post(tick)
+            if (stage == Stage.WORK) st?.more?.get("pedido")?.let { t -> wish = a.label(t, 14f).apply { background = rect(Th.p.panel, dp(10).toFloat(), Th.p.line); elevation = dp(6).toFloat(); setPadding(dp(14), dp(10), dp(14), dp(10)); setLineSpacing(0f, 1.1f); maxWidth = dp(360); isClickable = true; contentDescription = "Esconder o pedido"; visibility = if (wished) View.VISIBLE else View.GONE; setOnClickListener { wished = false; visibility = View.GONE } }.also { r.addView(it, r.indexOfChild(pill) + 1, FrameLayout.LayoutParams(WC, WC, Gravity.TOP or Gravity.START)) } } } }
     /** Reserva o espaço da referência presa e posiciona as janelas. Chamado pelo editor depois de calcular os painéis dele. */
     fun place(top: Int) { placeAll(top); guide.place() }
     private fun placeAll(top: Int) { val m = a.resources.displayMetrics; val sw = m.widthPixels.toFloat(); val sh = (root?.height ?: 0).let { if (it > 0) it.toFloat() else m.heightPixels.toFloat() }; val g = dp(8)
@@ -97,7 +99,7 @@ class StudyDesk(private val a: EditorActivity, private val ed: Ed, private val c
             else { q.width = MP; q.height = (sh * ref.frac).coerceIn(dp(160).toFloat(), maxOf(dp(160).toFloat(), sh - top - dp(200))).toInt(); q.gravity = Gravity.TOP; q.setMargins(cv.insL.toInt(), top, cv.insR.toInt(), 0); cv.insT += q.height } }
             else { val d = m.density; ref.w = minOf(ref.w, (sw - cv.insL) / d - 16); ref.h = minOf(ref.h, (sh - top) / d - 16); q.width = (ref.w * d).toInt(); q.height = (ref.h * d).toInt(); val x0 = cv.insL / d + 4; val y0 = top / d + 4; if (ref.x < 0) ref.x = (sw - cv.insR) / d - ref.w - 8; ref.x = ref.x.coerceIn(x0, maxOf(x0, sw / d - ref.w - 4)); ref.y = ref.y.coerceIn(y0, maxOf(y0, sh / d - ref.h - 4)); q.gravity = Gravity.TOP or Gravity.START; q.setMargins((ref.x * d).toInt(), (ref.y * d).toInt(), 0, 0) }; p.layoutParams = q }
         look?.let { v -> val q = v.layoutParams as FrameLayout.LayoutParams; q.setMargins(cv.insL.toInt(), cv.insT.toInt(), cv.insR.toInt(), 0); v.layoutParams = q }
-        pill?.let { v -> val q = v.layoutParams as FrameLayout.LayoutParams; q.setMargins(cv.insL.toInt() + g, cv.insT.toInt() + g, g, 0); v.layoutParams = q }; tone.place() }
+        pill?.let { v -> val q = v.layoutParams as FrameLayout.LayoutParams; q.setMargins(cv.insL.toInt() + g, cv.insT.toInt() + g, g, 0); v.layoutParams = q }; wish?.let { v -> val q = v.layoutParams as FrameLayout.LayoutParams; q.setMargins(cv.insL.toInt() + g, cv.insT.toInt() + g + dp(54), g, 0); v.layoutParams = q }; tone.place() }
 
     /* ---------- referência ---------- */
     fun pick() = if (blind) a.hint(BLIND) else a.pickImage { u -> open(u) }

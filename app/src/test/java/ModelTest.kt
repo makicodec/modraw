@@ -4,6 +4,10 @@ import kotlin.math.*
 
 private var bad = 0
 private fun m3(n: String, c: Boolean, x: Any = "") { println((if (c) "ok     " else "FALHOU ") + n + " " + x); if (!c) bad++ }
+/** Aproximar com os dedos: o ponto embaixo deles fica parado, até o limite de 60 vezes. */
+fun perto(m: Mesh3): Boolean { val c = Cam3(25f, 8f); c.center(m); val asp = .8f; val x = .06f; val y = -.10f; fun onde(p: FloatArray) = c.view(m, asp).let { v -> val q = M4.at(v.v, p[0], p[1], p[2]); val k = v.dist / -q[2]; floatArrayOf(q[0] * k / (2 * v.half), -q[1] * k / (2 * v.half)) }
+    val v = c.view(m, asp); val r = v.v; val e = floatArrayOf(x * 2 * v.half, -y * 2 * v.half); val p = FloatArray(3) { c.at[it] + r[it * 4] * e[0] + r[it * 4 + 1] * e[1] }; val a = onde(p); var worst = 0f; repeat(9) { c.scaleAt(1.5f, x, y, m, asp); val b = onde(p); worst = maxOf(worst, kotlin.math.hypot(b[0] - a[0], b[1] - a[1])) }; repeat(9) { c.scaleAt(1.5f, x, y, m, asp) }; return worst < .002f && c.zoom == Cam3.ZOOM && c.view(m, asp).let { w -> w.v.all { it.isFinite() } && w.p.all { it.isFinite() } } }
+
 fun main() {
     val dir = listOf("app/src/main/assets", "src/main/assets").map { File(it) }.first { it.exists() }
     for (b in Body.values()) for (k in Skin.values()) { val s = Scene3(b, k); val t0 = System.nanoTime(); val m = File(dir, s.file).inputStream().use { Mesh3.read(it, k == Skin.PLANOS) }; val ms = (System.nanoTime() - t0) / 1_000_000
@@ -17,8 +21,9 @@ fun main() {
     m3("o corpo inteiro cabe na tela", out <= 1f, "borda em ${"%.2f".format(out)}"); m3("nada é cortado na profundidade", near)
     fun shoulder(f: Float): Float { val c = Cam3(0f, 0f, 1f, f); c.center(m); val v = c.view(m, 1f); val q = M4.mul(v.p, v.v); return M4.at(q, c.at[0], c.at[1] + .5f, c.at[2])[1] }
     m3("trocar a lente não muda o tamanho", abs(shoulder(15f) - shoulder(200f)) < 1e-3f, "${shoulder(15f)} ${shoulder(200f)}")
-    var inside = false; for (z in listOf(1f, 4f, 14f)) for (p in listOf(-89f, 0f, 60f, 89f)) for (y in listOf(0f, 90f, 137f)) { val c = Cam3(y, p, z, 15f); c.center(m); c.zoom = z; val v = c.view(m, 1.5f); for (i in m.pos.indices step 3 * 37) if (M4.at(v.v, m.pos[i], m.pos[i + 1], m.pos[i + 2])[2] > -.005f) inside = true }
+    var inside = false; for (z in listOf(1f, 4f, 14f, 60f)) for (p in listOf(-89f, 0f, 60f, 89f)) for (y in listOf(0f, 90f, 137f)) { val c = Cam3(y, p, z, 15f); c.center(m); c.zoom = z; val v = c.view(m, 1.5f); for (i in m.pos.indices step 3 * 37) if (M4.at(v.v, m.pos[i], m.pos[i + 1], m.pos[i + 2])[2] > -.005f) inside = true }
     m3("a câmera nunca entra no modelo", !inside)
+    m3("aproximar mantém o ponto embaixo dos dedos, até 60 vezes", perto(m))
     val c = Cam3(40f, 20f); c.center(m); val a0 = c.at.copyOf(); val q0 = c.view(m, 1f).let { M4.mul(it.p, it.v) }; c.pan(.1f, .05f, m, 1f); val p = M4.at(c.view(m, 1f).let { M4.mul(it.p, it.v) }, a0[0], a0[1], a0[2]); m3("deslocar acompanha o dedo", abs(p[0] - .2f) < .03f && abs(p[1] + .1f) < .03f, "${p[0]} ${p[1]}")
     c.turn(500f, 500f); m3("giro dá a volta e para no alto", c.yaw in -180f..180f && c.pitch == 89f, "${c.yaw} ${c.pitch}")
     // girar para a direita mostra o lado esquerdo do modelo: um ponto na frente anda para a direita
@@ -27,7 +32,7 @@ fun main() {
     var miss = 0; for (r in Lamp.Ready.values()) for (z in listOf(1f, 6f)) { val cam = Cam3(30f, 10f); cam.center(m); cam.zoom = z; val v = cam.view(m, 1.4f); val vp = M4.mul(v.p, v.v); val l = Lamp().apply { set(r) }; val s = l.map(m, v, 1.4f).first; for (i in m.pos.indices step 3 * 7) { val e = M4.at(vp, m.pos[i], m.pos[i + 1], m.pos[i + 2]); if (abs(e[0]) > 1 || abs(e[1]) > 1) continue; val w = M4.at(v.v, m.pos[i], m.pos[i + 1], m.pos[i + 2]); val u = M4.at(s, w[0], w[1], w[2]); if (u[0] < 0 || u[0] > 1 || u[1] < 0 || u[1] > 1 || u[2] < 0 || u[2] > 1) miss++ }; val d = l.dir(); if (M4.at(s, d[0], d[1], d[2])[2] >= M4.at(s, 0f, 0f, 0f)[2]) miss += 1000 }
     m3("a sombra cobre tudo o que aparece", miss == 0, miss)
     val d = Lamp.Ready.values().associateWith { Lamp().apply { set(it) }.dir() }; m3("luzes prontas do lado certo", d[Lamp.Ready.FRONTAL]!![2] > .9f && d[Lamp.Ready.LATERAL]!![0] < -.9f && d[Lamp.Ready.CONTRA]!![2] < -.6f && d[Lamp.Ready.BAIXO]!![1] < -.8f && d[Lamp.Ready.QUARENTA]!!.let { it[0] < 0 && it[1] > 0 && it[2] > 0 })
-    val s = Scene3(Body.MAO, Skin.MUSCULOS); s.cam.turn(12f, -7f); s.cam.focal = 35f; s.lamp.set(Lamp.Ready.CONTRA); m3("ajustes voltam iguais", Scene3.read(s.write()).write() == s.write()); m3("ajuste estragado vira o padrão", listOf(null, "", "X Y", "MAO PLANOS 1 2 3", s.write().replace("35.0", "NaN")).all { Scene3.read(it).write() == Scene3().write() })
+    val s = Scene3(Body.MAO, Skin.MUSCULOS); s.cam.turn(12f, -7f); s.cam.focal = 35f; s.lamp.set(Lamp.Ready.CONTRA); s.tone = .73f; s.real = .25f; m3("ajustes voltam iguais", Scene3.read(s.write()).let { it.write() == s.write() && it.tone == .73f && it.real == .25f }); m3("ajuste antigo, sem definição na pele, continua valendo", Scene3.read(s.write().split(' ').dropLast(2).joinToString(" ")).let { it.body == Body.MAO && it.tone == Scene3().tone && it.real == Hair.REAL }); m3("ajuste antigo, sem realismo do cabelo, continua valendo", Scene3.read(s.write().substringBeforeLast(' ')).let { it.tone == .73f && it.real == Hair.REAL }); m3("ajuste estragado vira o padrão", listOf(null, "", "X Y", "MAO PLANOS 1 2 3", s.write().replace("35.0", "NaN")).all { Scene3.read(it).write() == Scene3().write() })
     val raw = File(dir, "modelos/mao.m3d").readBytes(); var safe = true; for (cut in listOf(0, 10, 40, 5000, raw.size - 3)) try { Mesh3.read(raw.copyOf(cut).inputStream(), false); safe = false } catch (e: RuntimeException) { }; m3("arquivo cortado é recusado sem travar", safe)
     println(if (bad == 0) "TUDO CERTO" else "$bad FALHAS"); if (bad > 0) kotlin.system.exitProcess(1)
 }

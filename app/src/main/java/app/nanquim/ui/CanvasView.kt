@@ -34,10 +34,10 @@ class CanvasView(x: Context, private val ed: Ed) : View(x) {
     private fun fly(s: Float, r: Float, x: Float, y: Float) { cam.stop(); fling = 0; a0 = floatArrayOf(scale, rot, ox, oy); val rr = if (r - rot > 180) r - 360 else if (r - rot < -180) r + 360 else r; a1 = floatArrayOf(s, rr, x, y); cam.value = 0f; cam.velocity = 0f; cam.to(1f) { rot %= 360f; upd() } }
     private fun fitScale() = minOf((width - insL - insR - (tone?.padX ?: 0f)) / ed.w, (height - insT - insB - (tone?.padY ?: 0f)) / ed.h).coerceAtLeast(.01f) * .94f
     fun fit(animate: Boolean = true) { if (width == 0 || ed.w <= 1) return; if (!fitted || !animate) { fitted = true; rot = 0f; scale = fitScale(); ox = mx0; oy = my0; upd() } else fly(fitScale(), 0f, mx0, my0) }
-    fun zoom(k: Float) { val s = ((if (cam.running) a1[0] else scale) * k).coerceIn(.02f, 64f); val q = s / scale; fly(s, if (cam.running) a1[1] else rot, mx0 + (ox - mx0) * q, my0 + (oy - my0) * q) }
+    fun zoom(k: Float) { val s = ((if (cam.running) a1[0] else scale) * k).coerceIn(.02f, Lens.MAX); val q = s / scale; fly(s, if (cam.running) a1[1] else rot, mx0 + (ox - mx0) * q, my0 + (oy - my0) * q) }
     fun actual() = zoom(1f / scale)
     /** Mostra na área livre este retângulo do desenho, sem mudar o giro. */
-    fun frame(x0: Float, y0: Float, x1: Float, y1: Float) { val b = RectF(x0, y0, x1, y1); val q = Matrix(); q.postTranslate(-ed.w / 2f, -ed.h / 2f); q.postScale(if (mirror) -1f else 1f, 1f); q.postRotate(rot); q.mapRect(b); val s = minOf((width - insL - insR) / b.width(), (height - insT - insB) / b.height()).times(.88f).coerceIn(.02f, 64f); fly(s, rot, mx0 - b.centerX() * s, my0 - b.centerY() * s) }
+    fun frame(x0: Float, y0: Float, x1: Float, y1: Float) { val b = RectF(x0, y0, x1, y1); val q = Matrix(); q.postTranslate(-ed.w / 2f, -ed.h / 2f); q.postScale(if (mirror) -1f else 1f, 1f); q.postRotate(rot); q.mapRect(b); val s = minOf((width - insL - insR) / b.width(), (height - insT - insB) / b.height()).times(.88f).coerceIn(.02f, Lens.MAX); fly(s, rot, mx0 - b.centerX() * s, my0 - b.centerY() * s) }
     fun resetRot() { val r = -rot * PI.toFloat() / 180; val dx = ox - mx0; val dy = oy - my0; fly(scale, 0f, mx0 + dx * cos(r) - dy * sin(r), my0 + dx * sin(r) + dy * cos(r)) }
     fun turnBy(d: Float) { val r = d * PI.toFloat() / 180; val dx = ox - mx0; val dy = oy - my0; fly(scale, rot + d, mx0 + dx * cos(r) - dy * sin(r), my0 + dx * sin(r) + dy * cos(r)) }
     fun flipView() { mirror = !mirror; ox = 2 * mx0 - ox; rot = -rot; upd() }
@@ -52,6 +52,9 @@ class CanvasView(x: Context, private val ed: Ed) : View(x) {
 
     /* ---------- desenho ---------- */
     private val bmpM = Matrix()
+    /** Zoom liso: de perto, bordas nítidas no lugar de quadradinhos. Só na tela. */
+    var smooth = context.getSharedPreferences("nq", 0).getBoolean("zoomLiso", true); set(v) { field = v; context.getSharedPreferences("nq", 0).edit().putBoolean("zoomLiso", v).apply(); if (!v) lens.drop(); invalidate() }
+    private val lens = Lens(); private val sr = RectF(); private fun seen(): RectF { sr.set(0f, 0f, width.toFloat(), height.toFloat()); inv.mapRect(sr); return sr }
     override fun onDraw(c: Canvas) {
         c.drawColor(Th.p.mat); val t = ed.tiles; if (t.isEmpty()) return
         if (!fitted) fit(false)
@@ -61,10 +64,11 @@ class CanvasView(x: Context, private val ed: Ed) : View(x) {
     fun page(c: Canvas, t: Array<Bitmap>, gv: Values?) {
         c.save(); c.concat(m); bp.isFilterBitmap = scale < 3f; val B = 4 * TS
         p.style = Paint.Style.FILL; p.color = 0x33000000; val e = d2(dp(2).toFloat()); c.drawRect(-e, -e, ed.w + e, ed.h + e, p)
+        if (!(smooth && scale >= Lens.FROM && lens.draw(c, t, ed.bw, B, ed.w, ed.h, seen(), scale, (drawing || nav).also { if (it && lens.slow) postInvalidateDelayed(160) })))
         for (i in t.indices) { val x = i % ed.bw * B; val y = i / ed.bw * B; if (!c.quickReject(x.toFloat(), y.toFloat(), (x + B).toFloat(), (y + B).toFloat())) c.drawBitmap(t[i], x.toFloat(), y.toFloat(), bp) }
         ed.flo?.let { f -> val fp = Paint(Paint.FILTER_BITMAP_FLAG or 1); val ms = ed.mesh; if (ms != null) c.drawBitmapMesh(f.shown(gv), ed.meshN - 1, ed.meshN - 1, ms, 0, null, 0, fp) else { bmpM.setPolyToPoly(floatArrayOf(0f, 0f, f.w.toFloat(), 0f, f.w.toFloat(), f.h.toFloat(), 0f, f.h.toFloat()), 0, ed.quad, 0, 4); c.drawBitmap(f.shown(gv), bmpM, fp) } }
         if (grid > 0) { p.style = Paint.Style.STROKE; p.strokeWidth = d2(1f); p.color = 0x55557C1E; var g = 0f; while (g <= ed.w) { c.drawLine(g, 0f, g, ed.h.toFloat(), p); g += grid }; g = 0f; while (g <= ed.h) { c.drawLine(0f, g, ed.w.toFloat(), g, p); g += grid } }
-        if (scale >= 12f) { p.style = Paint.Style.STROKE; p.strokeWidth = d2(1f); p.color = 0x30808080; val a = doc(0f, 0f).clone(); val b = doc(width.toFloat(), height.toFloat()).clone(); val x0 = maxOf(0f, floor(minOf(a[0], b[0]))); val x1 = minOf(ed.w.toFloat(), maxOf(a[0], b[0])); val y0 = maxOf(0f, floor(minOf(a[1], b[1]))); val y1 = minOf(ed.h.toFloat(), maxOf(a[1], b[1])); if (rot == 0f) { var q = x0; while (q <= x1) { c.drawLine(q, y0, q, y1, p); q++ }; q = y0; while (q <= y1) { c.drawLine(x0, q, x1, q, p); q++ } } }
+        if (scale >= 12f && !smooth) { p.style = Paint.Style.STROKE; p.strokeWidth = d2(1f); p.color = 0x30808080; val a = doc(0f, 0f).clone(); val b = doc(width.toFloat(), height.toFloat()).clone(); val x0 = maxOf(0f, floor(minOf(a[0], b[0]))); val x1 = minOf(ed.w.toFloat(), maxOf(a[0], b[0])); val y0 = maxOf(0f, floor(minOf(a[1], b[1]))); val y1 = minOf(ed.h.toFloat(), maxOf(a[1], b[1])); if (rot == 0f) { var q = x0; while (q <= x1) { c.drawLine(q, y0, q, y1, p); q++ }; q = y0; while (q <= y1) { c.drawLine(x0, q, x1, q, p); q++ } } }
         c.restore()
     }
     private var ants = 0f
@@ -129,7 +133,7 @@ class CanvasView(x: Context, private val ed: Ed) : View(x) {
     val busy get() = drawing || drag != -1 || picking || sizing || shape.isNotEmpty() && polyPts.isEmpty()
     private var sizing = false; private var size0 = 0f; private var sizeX = 0f; private var sizeY = 0f; var onSize: () -> Unit = {}
     override fun onHoverEvent(e: MotionEvent): Boolean { if (isPen(e, 0)) ed.penKeys.motion(PenSig.of(e), e.eventTime, busy); if (isPen(e, 0) && e.getToolType(0) != MotionEvent.TOOL_TYPE_MOUSE) guard.hover(e.actionMasked != MotionEvent.ACTION_HOVER_EXIT, e.eventTime); when (e.actionMasked) { MotionEvent.ACTION_HOVER_EXIT -> hovering = false; else -> { hovering = true; hx = e.x; hy = e.y } }; invalidate(); return true }
-    override fun onGenericMotionEvent(e: MotionEvent): Boolean { if (e.actionMasked == MotionEvent.ACTION_BUTTON_PRESS || e.actionMasked == MotionEvent.ACTION_BUTTON_RELEASE) { if (isPen(e, 0)) ed.penKeys.motion(PenSig.of(e), e.eventTime, busy); return true }; if (e.actionMasked == MotionEvent.ACTION_SCROLL) { val s = e.getAxisValue(MotionEvent.AXIS_VSCROLL); val k = if (s > 0) 1.15f else 1 / 1.15f; scale = (scale * k).coerceIn(.02f, 64f); ox = e.x + (ox - e.x) * k; oy = e.y + (oy - e.y) * k; upd(); return true }; return super.onGenericMotionEvent(e) }
+    override fun onGenericMotionEvent(e: MotionEvent): Boolean { if (e.actionMasked == MotionEvent.ACTION_BUTTON_PRESS || e.actionMasked == MotionEvent.ACTION_BUTTON_RELEASE) { if (isPen(e, 0)) ed.penKeys.motion(PenSig.of(e), e.eventTime, busy); return true }; if (e.actionMasked == MotionEvent.ACTION_SCROLL) { val s = e.getAxisValue(MotionEvent.AXIS_VSCROLL); val k = if (s > 0) 1.15f else 1 / 1.15f; scale = (scale * k).coerceIn(.02f, Lens.MAX); ox = e.x + (ox - e.x) * k; oy = e.y + (oy - e.y) * k; upd(); return true }; return super.onGenericMotionEvent(e) }
 
     @Suppress("ClickableViewAccessibility")
     /* Toque com 2, 3 ou 4 dedos ao mesmo tempo: conta o quanto cada dedo saiu do lugar, sem somar o tremor, e devolve a vista à posição de antes. */
@@ -193,7 +197,7 @@ class CanvasView(x: Context, private val ed: Ed) : View(x) {
     private fun navMove(e: MotionEvent) {
         val n = e.pointerCount; if (n != navN) { startNav(e); return }; var x = 0f; var y = 0f; for (i in 0 until n) { x += e.getX(i); y += e.getY(i) }; x /= n; y /= n; navMoved += hypot(x - px, y - py); if (navMoved > dp(8)) removeCallbacks(longPress)
         ox += x - px; oy += y - py; val v0 = vt ?: VelocityTracker.obtain().also { vt = it }; val ev = MotionEvent.obtain(e.downTime, e.eventTime, MotionEvent.ACTION_MOVE, x, y, 0); v0.addMovement(ev); ev.recycle()
-        if (n >= 2) { val d = hypot(e.getX(1) - e.getX(0), e.getY(1) - e.getY(0)); val a = atan2(e.getY(1) - e.getY(0), e.getX(1) - e.getX(0)); if (pd > 1) { val k = d / pd; navMoved += abs(d - pd); val s = (scale * k).coerceIn(.02f, 64f); val kk = s / scale; scale = s; ox = x + (ox - x) * kk; oy = y + (oy - y) * kk }
+        if (n >= 2) { val d = hypot(e.getX(1) - e.getX(0), e.getY(1) - e.getY(0)); val a = atan2(e.getY(1) - e.getY(0), e.getX(1) - e.getX(0)); if (pd > 1) { val k = d / pd; navMoved += abs(d - pd); val s = (scale * k).coerceIn(.02f, Lens.MAX); val kk = s / scale; scale = s; ox = x + (ox - x) * kk; oy = y + (oy - y) * kk }
             var da = ((a - pa) * 180 / PI).toFloat(); if (da > 180) da -= 360; if (da < -180) da += 360; rotAcc += da; if (abs(rotAcc) > 8 && !rotOn) rotOn = true; if (rotOn) turn(da, x, y); pd = d; pa = a }
         px = x; py = y; upd()
     }
@@ -259,7 +263,7 @@ class CanvasView(x: Context, private val ed: Ed) : View(x) {
             }
             "crop" -> crop?.let { r -> if (drag == 20) { r[0] += x - lx; r[2] += x - lx; r[1] += y - ly; r[3] += y - ly } else { if (drag == 0 || drag == 3 || drag == 7) r[0] = minOf(x, r[2] - 4); if (drag == 1 || drag == 2 || drag == 5) r[2] = maxOf(x, r[0] + 4); if (drag == 0 || drag == 1 || drag == 4) r[1] = minOf(y, r[3] - 4); if (drag == 2 || drag == 3 || drag == 6) r[3] = maxOf(y, r[1] + 4) }; onCrop() }
             "ruler" -> ed.ruler?.let { if (drag >= 0) { it.p[drag] = x; it.p[drag + 1] = y } }
-            "hand" -> { val cx = width / 2f; val cy = height / 2f; if (ed.subOf() == 1) turn(((atan2(e.getY(i) - cy, e.getX(i) - cx) - atan2(py - cy, px - cx)) * 180 / PI).toFloat(), cx, cy) else { val k = exp((py - e.getY(i)) / dp(160)); val s = (scale * k).coerceIn(.02f, 64f); ox = cx + (ox - cx) * s / scale; oy = cy + (oy - cy) * s / scale; scale = s }; px = e.getX(i); py = e.getY(i); upd() }
+            "hand" -> { val cx = width / 2f; val cy = height / 2f; if (ed.subOf() == 1) turn(((atan2(e.getY(i) - cy, e.getX(i) - cx) - atan2(py - cy, px - cx)) * 180 / PI).toFloat(), cx, cy) else { val k = exp((py - e.getY(i)) / dp(160)); val s = (scale * k).coerceIn(.02f, Lens.MAX); ox = cx + (ox - cx) * s / scale; oy = cy + (oy - cy) * s / scale; scale = s }; px = e.getX(i); py = e.getY(i); upd() }
             "select" -> when (ed.subOf()) { 0 -> rectS(x, y); 1 -> ellS(x, y); 2 -> free(x, y) }
             "fill" -> if (ed.subOf() > 0) free(x, y)
             "grad" -> { shape = floatArrayOf(sx, sy, x, y); shapeClosed = false }

@@ -11,12 +11,13 @@ class Doll(val kit: BodyKit, private val open: () -> MuscleKit) {
     class Frame(val mesh: Mesh3, val fk: Fk, val stance: Stance, /** Só o corpo, sem cabelo. */ val plain: Mesh3 = mesh)
     /** O que se faz com a pele já posada: a folha dos riscos e o cabelo entram aqui. */ var dress: (Mesh3, Rest, Fk) -> Mesh3 = { m, _, _ -> m }
     private var fig: Figure? = null; private var red = false; private lateinit var rest: Rest; private val low = FloatArray(kit.nv * 3)
-    private val mus by lazy { open() }; private var base: Relief.Out? = null; private var soft: Relief? = null; private var level = -1f; private var shape: FloatArray? = null
+    private val mus by lazy { open() }; private var base: Relief.Out? = null; private var soft: Relief? = null; private var level = -1f; private var hills: FloatArray? = null; private var toneFor: Rest? = null; private var tone = -1f; private var shape: FloatArray? = null
     /** O corpo parado. Os músculos usam menos gordura e menos idade, por isso têm um corpo próprio. */
     fun rest(f: Figure, muscles: Boolean): Rest { if (fig != f || red != muscles) { rest = kit.rest(if (muscles) mus.figure(f) else f); fig = f; red = muscles; shape = null }; return rest }
+    /** detail: na pele, a definição muscular; nos músculos à mostra, quantos aparecem separados. */
     fun pose(f: Figure, p: Stance, skin: Skin, detail: Float): Frame { val r = rest(f, skin == Skin.MUSCULOS); val k = r.fk(p); var plain: Mesh3? = null
         val m = when (skin) {
-            Skin.SUPERFICIE -> { k.skin(r.v, kit.bi, kit.bw, low); val v = FloatArray(kit.mesh.size * 3); kit.mesh.run(low, v); val b = Mesh3.build(v, null, kit.mesh.idx, false); plain = b; dress(b, r, k) }
+            Skin.SUPERFICIE -> { k.skin(r.v, kit.bi, kit.bw, low); val v = FloatArray(kit.mesh.size * 3); kit.mesh.run(low, v); if (toneFor !== r || tone != detail) { hills = kit.define(f, detail); toneFor = r; tone = detail }; hills?.let { kit.raise(low, v, it) }; val b = Mesh3.build(v, null, kit.mesh.idx, false); plain = b; dress(b, r, k) }
             Skin.PLANOS -> { k.skin(r.v, kit.bi, kit.bw, low); Mesh3.build(low.copyOf(), null, kit.planes, true) }
             Skin.MUSCULOS -> muscles(r, k, detail) }
         return Frame(m, k, p, plain ?: m) }

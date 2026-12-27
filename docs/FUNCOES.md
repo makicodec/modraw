@@ -30,6 +30,7 @@ Sim = funciona. Parte = existe de forma mais simples. Não = ainda não existe.
 | Camada de arquivo vinculado | sim | sim | Não |
 | **Edição** | | | |
 | Seleção: formas, laço, automática, por cor, difusão | sim | sim | Sim |
+| Zoom liso, com bordas nítidas de perto | não | parte | Sim, até 12800% |
 | Mover, girar, escala, perspectiva, malha | sim | sim | Sim |
 | Liquefazer: empurrar, inflar, contrair, girar | sim | sim | Sim |
 | Cortar, tamanho da imagem e da tela | sim | sim | Sim |
@@ -75,7 +76,11 @@ Sim = funciona. Parte = existe de forma mais simples. Não = ainda não existe.
 | Comparação medida com a referência (sobrepor, alternar, dividir, medir) | não | não | Sim |
 | Sessão de poses com tempo contado, da pasta da pessoa | não | não | Sim |
 | Desenho de memória | não | não | Sim |
-| Lições de perspectiva com figuras interativas e exercícios medidos | não | não | Sim: 9 lições e 4 exercícios |
+| Lições de perspectiva com figuras interativas e exercícios medidos | não | não | Sim: 13 lições e 27 exercícios |
+| Módulos de traço, olho e medida, luz e sombra, cor, rosto e corpo, composição | não | não | Sim: 18 lições e 62 exercícios, em 3 níveis |
+| Estilos de arte: anime, mangá, manhwa, pop art, cartoon, linha clara, realismo, pixel art, aquarela, art nouveau, gravura japonesa, cel shading | não | não | Sim: 17 lições e 27 exercícios |
+| Treino do dia com seis exercícios, séries de cinco e nível sugerido | não | não | Sim |
+| Propostas de desenho com tempo sugerido, escritas na mesa | não | não | Sim |
 | **App** | | | |
 | Tutorial por toque, tema matchá, rotação da tela | não | não | Sim |
 | Atualizar por um botão | sim | parte | Sim |

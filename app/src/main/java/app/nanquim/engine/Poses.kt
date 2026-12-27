@@ -14,7 +14,8 @@ class PoseSet(var name: String, val n: IntArray = IntArray(TIMES.size)) {
     fun text() = n.indices.filter { n[it] > 0 }.joinToString(", ") { "${n[it]} × ${Studies.dur(TIMES[it])}" }.ifEmpty { "Sem poses" }
     companion object {
         val TIMES = longArrayOf(30_000, 60_000, 120_000, 300_000, 600_000)
-        fun starters() = arrayListOf(PoseSet("Aquecimento", intArrayOf(10, 0, 0, 0, 0)), PoseSet("Equilibrada", intArrayOf(0, 5, 4, 2, 0)), PoseSet("Longa", intArrayOf(0, 5, 0, 2, 2)))
+        fun starters() = arrayListOf(PoseSet("Aquecimento", intArrayOf(10, 0, 0, 0, 0)), PoseSet("Equilibrada", intArrayOf(0, 5, 4, 2, 0)), PoseSet("Longa", intArrayOf(0, 5, 0, 2, 2)),
+            PoseSet("Gesto rápido", intArrayOf(20, 0, 0, 0, 0)), PoseSet("Mãos e pés", intArrayOf(0, 10, 5, 0, 0)), PoseSet("Degraus", intArrayOf(4, 3, 2, 1, 1)), PoseSet("Aula de uma hora", intArrayOf(10, 5, 5, 4, 2)), PoseSet("Luz com calma", intArrayOf(0, 0, 0, 0, 2)))
         fun encode(l: List<PoseSet>) = l.joinToString("\n") { it.n.joinToString(" ") + "\t" + it.name.replace('\n', ' ').replace('\t', ' ') }
         fun decode(s: String?): ArrayList<PoseSet> { val o = ArrayList<PoseSet>(); s?.split('\n')?.forEach { l -> val p = l.split('\t', limit = 2); val v = p[0].split(' ').mapNotNull { it.toIntOrNull() }; if (p.size == 2 && v.size == TIMES.size) o.add(PoseSet(p[1], IntArray(v.size) { v[it].coerceIn(0, 50) })) }; return if (o.isEmpty()) starters() else o }
     }

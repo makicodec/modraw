@@ -1,8 +1,8 @@
-Corpo 3D com 13 tipos prontos e pontos que você arrasta para montar a pose
-49 penteados 3D em 8 tipos, com a cor que você quiser
-Desenhe direto na pele do corpo 3D: o risco acompanha a pose
-Virar desenho: a vista do modelo vira camadas com linhas, sombras, profundidade e perspectiva
-Área de perspectiva com 9 lições, 4 exercícios e uma guia para usar no desenho
-Ver em cinza agora divide a tela entre cores e tons e mostra pontos de luz e sombra
-Medidor de detalhe muscular, de 0 a 100
-Salvar o modelo em arquivo .stl
+Oito módulos de estudo com 48 lições e 116 exercícios que o app corrige na hora
+Estilos de arte: anime, mangá, manhwa, pop art, cartoon, pixel art, aquarela e outros
+Perspectiva com mais 4 lições e 23 exercícios: sombras, reflexos, escadas e pisos
+Treino do dia: seis exercícios curtos, diferentes a cada dia
+Propostas para o papel, com o pedido escrito e o tempo sugerido
+Corpos 3D refeitos com proporções de pessoas de verdade e músculos naturais
+Cabelos 3D refeitos, com uma barra que vai do anime ao real
+Zoom maior e sem quadradinhos: até 60 vezes no modelo 3D e 12800% no desenho

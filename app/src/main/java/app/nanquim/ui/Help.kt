@@ -4,11 +4,12 @@ package app.nanquim.ui
 object Help {
     class Tip(val name: String, val what: String, val how: String) { val opens get() = name in OPEN }
     private val OPEN = setOf("Menu", "Arquivo", "Editar", "Tela", "Camada", "Seleção", "Filtro", "Exibir", "Estudo", "Caneta (menu)", "Pincéis e propriedades", "Cores", "Camadas", "Estabilizador", "Simetria", "Pressão da caneta", "Botões da caneta", "Opções do pincel", "Mais opções de camada", "Modo", "Mesclagem", "Motor", "Paleta")
-    private val map: Map<String, Tip> by lazy { (T1 + T2 + T3 + ToneHelp.T + T_PERSP).lines().mapNotNull { l -> val p = l.split('|'); if (p.size == 3) p[0].trim() to Tip(p[0].trim().substringAfter('/'), p[1].trim(), p[2].trim()) else null }.toMap() }
+    private val map: Map<String, Tip> by lazy { (T1 + T2 + T3 + ToneHelp.T + T_PERSP + T_TRAIN).lines().mapNotNull { l -> val p = l.split('|'); if (p.size == 3) p[0].trim() to Tip(p[0].trim().substringAfter('/'), p[1].trim(), p[2].trim()) else null }.toMap() }
     fun find(raw0: String, ctx: String? = null): Tip? { val raw = raw0.removeSuffix(" (ligado)").trim(); val n = raw.trimEnd('…'); map["$ctx/$n"]?.let { return it }; map[n]?.let { return it }
         if (Regex("[a-z]\\) .*").matches(n)) krita[n.take(1)]?.let { return Tip(n, it, "Toque para ver os pincéis desta letra e escolha um.") }
         if (n.startsWith("Vista: ")) return map["Vista"]; if (n.startsWith("Editar ")) return map["Editar sessão"]
         if (n.startsWith("Pincel atual")) return map["Pincel atual"]; if (n.startsWith("Ocultar ") || n.startsWith("Mostrar ")) return map["Ocultar camada"]; if (n.startsWith("Bloquear ") || n.startsWith("Desbloquear ")) return map["Bloquear camada"]; if (n.startsWith("Gradiente ")) return map["Barra do gradiente"]; if (n.startsWith("Cor principal, secundária")) return map["Cores em uso"]; if (n.startsWith("Seletor de cor")) return map["Seletor de cor"]
+        if (Regex("\\d+:\\d\\d(:\\d\\d)?|Tempo!").matches(n)) return map["Cronômetro"]
         if (Regex("\\d+ × \\d+ px").matches(n)) return map["Medida do corte"]; return null }
 
     val krita = mapOf("a" to "Apagam a camada: redonda, fina e macia.", "b" to "Os mais simples, para tudo. O número diz o que a pressão muda: opacidade, fluxo ou tamanho.", "c" to "Grafite de vários tipos, do duro ao macio, e o lápis deitado para sombrear.", "d" to "Canetas de traço limpo para a arte-final, da ponta fixa à pena e ao sumi-ê.", "e" to "Canetões de ponta redonda, chanfrada e seca.", "f" to "Cerdas que deixam falhas, como tinta quase sem água.", "g" to "Pincel seco com marca de papel amassado.", "h" to "Giz, pastel e carvão, com o grão do papel.", "i" to "Tinta fresca, que se mistura com a cor que já está na camada.", "j" to "Manchas de aquarela, com grão, respingos e bordas.", "k" to "Não põem tinta: borram, arrastam ou misturam o que já está na camada.", "l" to "Mudam a cor do que está embaixo: escurecem, clareiam ou tingem.", "t" to "Soltam formas ao acaso, boas para achar ideias de máquinas e silhuetas.", "u" to "Pixels exatos, sem suavização.", "v" to "Clonar, inchar, empurrar e encolher o desenho, e traços que se ligam sozinhos.", "w" to "Pinta mapa de relevo para jogos e 3D. A cor sai da inclinação da caneta.", "x" to "Desfocam ou dão nitidez só onde você passa.", "y" to "Texturas prontas: folhas, escamas, cabelo, madeira, esponja, estrelas e outras.", "z" to "Carimbos de folhagem, capim, corações, montanhas, brilhos e água.")
@@ -118,7 +119,7 @@ Modelo 3D na tela|O modelo que você está vendo.|Arraste para girar. No corpo, 
 Girar o modelo|Arrastar passa a girar o modelo.|Toque e arraste sobre o modelo.
 Deslocar o modelo|Arrastar passa a mover o modelo na tela.|Útil para quem usa só a caneta. Com os dedos, use dois.
 Afastar o modelo|Mostra o modelo menor.|Toque uma ou mais vezes.
-Aproximar o modelo|Mostra o modelo maior.|Toque uma ou mais vezes.
+Aproximar o modelo|Mostra o modelo maior, até 60 vezes, sem perder nitidez.|Toque uma ou mais vezes. Com dois dedos ele aproxima onde os dedos estão.
 Enquadrar o modelo|Mostra o modelo inteiro e centralizado. O ângulo não muda.|Toque uma vez.
 Cabeça|Mostra a cabeça com o pescoço.|Toque uma vez.
 Mão|Mostra a mão direita com o punho.|Toque uma vez.
@@ -127,6 +128,7 @@ Superfície|O modelo com a pele lisa.|Bom para estudar luz e volume.
 Planos|O modelo dividido em faces simples.|Bom para entender onde a luz muda.
 Músculos|O modelo com músculos, tendões e ossos.|Bom para estudar anatomia. No Corpo eles acompanham a pose e o tipo de corpo.
 Cabelo|Penteados para o corpo 3D, em 8 tipos.|Escolha o tipo e toque na miniatura.
+Realismo do cabelo|Leva o cabelo do anime ao real: muda o tamanho das mechas, os fios soltos e o brilho.|Arraste a barra: 0 é anime, 100 é real. Vale para todos os penteados, para Virar desenho e para o .stl.
 Cores prontas do cabelo|Doze cores, das naturais às fantasia.|Toque numa cor.
 Outra cor de cabelo|Abre o seletor para qualquer cor.|Arraste no seletor e toque em Pronto.
 Levar o cabelo|O arquivo .stl leva o cabelo junto do corpo.|Desligue para salvar só o corpo.
@@ -137,10 +139,11 @@ Luz|As luzes que iluminam o modelo.|Escolha uma luz pronta ou acerte cada contro
 Câmera|A lente e as vistas prontas.|Toque na aba para ver as opções.
 Tipo de corpo|Corpos prontos: magro, forte, gordo, baixo, alto, idoso e outros.|Escolha um e ajuste os controles de baixo como quiser. A pose continua a mesma.
 Forma feminina|Mistura as formas de homem e de mulher.|0% é um corpo de homem e 100% um corpo de mulher.
-Força|Quanto o corpo é musculoso.|Arraste para a direita para um corpo mais forte.
+Força|Quanto o corpo é musculoso.|Arraste para a direita para um corpo mais forte. Vai até um atleta de verdade, sem exagero.
 Peso|Do muito magro ao gordo.|50% é o peso médio.
 Idade|Muda a postura e a forma conforme a idade.|De 25 a 90 anos.
 Altura do corpo|A altura da pessoa.|As proporções mudam junto, como nas pessoas de verdade.
+Definição muscular|Quanto os músculos aparecem por baixo da pele.|0 é a pele lisa, 50 um corpo em forma e 100 um atleta. Em corpos com mais gordura o efeito é menor, como na vida real.
 Detalhe muscular|Quantos músculos aparecem separados.|0 junta tudo em massas grandes, bom para começar. 100 mostra cada músculo.
 Salvar em .stl…|Grava o modelo num arquivo para impressora 3D ou outro programa 3D.|O arquivo leva o corpo e a pose que estão na tela.
 Altura da peça|O tamanho que a peça terá na impressora.|Arraste para escolher, em centímetros.
@@ -564,6 +567,8 @@ Só o contorno|Seleciona só uma faixa na borda.|Digite a largura.
 Selecionar o conteúdo da camada|Seleciona tudo que está pintado na camada.|Toque uma vez.
 Criar máscara da seleção|Mostra só o que está selecionado, sem apagar o resto.|Selecione antes.
 Tamanho real (100%)|Cada ponto do desenho vira um ponto da tela.|Toque uma vez.
+Aproximar|Dobra o zoom da tela.|Toque uma ou mais vezes. Com dois dedos você aproxima no lugar que quiser.
+Zoom liso|De perto, mostra bordas lisas no lugar de quadradinhos. Não altera o desenho.|Toque para ligar ou desligar. Desligue para fazer pixel art ou ver cada ponto.
 Zerar rotação|Endireita a tela.|Toque uma vez.
 Girar visão 15°|Gira a tela um pouco.|Toque quantas vezes quiser. O desenho não muda.
 Grade|Linhas de apoio sobre o desenho.|Escolha a distância. A grade não é exportada.

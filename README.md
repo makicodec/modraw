@@ -26,6 +26,7 @@ No Windows, troque `./gradlew` por `gradlew.bat`.
 - `app/src/test/java/PenKeysTest.kt`: botões da caneta.
 - `app/src/test/java/SensorTest.kt`: firmeza do sensor (tremor e atraso), proteção contra a palma e lápis.
 - `app/src/test/java/StudyTest.kt`: cronômetro e registro do menu Estudo.
+- `app/src/test/java/TrainTest.kt`: sorteia cada exercício de estudo muitas vezes e confere resposta certa, errada e bordas. As lições e os exercícios estão em `engine/Train*.kt`.
 - `app/src/test/java/ValuesTest.kt`, `CompareTest.kt`, `PosesTest.kt`: valores em cinza, medidas da comparação e sessões de poses.
 - `app/src/test/java/LightMapTest.kt`: guia de luz (pontos, direção e esfera de referência).
 - `app/src/test/java/PerspectiveTest.kt`: pontos de fuga, câmera, linhas da guia, traço preso e correção dos exercícios.
