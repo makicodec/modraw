@@ -2,7 +2,7 @@
 
 Sim = funciona. Parte = existe de forma mais simples. Não = ainda não existe.
 
-| Função | Clip Studio | Krita | Modraw 0.4 |
+| Função | Clip Studio | Krita | Modraw 0.5 |
 |---|---|---|---|
 | **Caneta** | | | |
 | Curva de pressão com calibração | sim | sim | Sim, com teste na tela |

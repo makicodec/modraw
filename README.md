@@ -1,5 +1,7 @@
 # Modraw
 
+<img src="docs/logo.png" alt="Logo do Modraw: um gato preto e uma gata tricolor formando a letra M" width="320">
+
 App de desenho para Android (8.0 ou mais novo), feito para caneta. Junta a organização do Clip Studio Paint com a do Krita.
 
 - `app/src/main/java/app/nanquim/engine`: motor de pintura em Kotlin puro, sem Android.

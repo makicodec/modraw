@@ -11,7 +11,7 @@ val dono = (findProperty("github.dono") as String?).orEmpty().trim()
 android {
     namespace = "app.nanquim"; compileSdk = 34
     defaultConfig {
-        applicationId = "app.nanquim"; minSdk = 26; targetSdk = 34; versionCode = 4; versionName = "0.4"
+        applicationId = "app.nanquim"; minSdk = 26; targetSdk = 34; versionCode = 5; versionName = "0.5"
         manifestPlaceholders["atualizacao"] = if (dono.isEmpty()) "" else "https://github.com/$dono/modraw/releases/latest/download/versao.json"
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_1_8; targetCompatibility = JavaVersion.VERSION_1_8 }

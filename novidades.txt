@@ -1,5 +1,4 @@
-Desfazer com dois dedos não arrasta mais a tela
-17 lápis novos: grafite de 4H a 8B, esboço, sombra e cor
-Nos lápis novos, deitar a caneta serve para sombrear
-Firmeza do sensor: menos tremor nos traços lentos (menu Caneta)
-Proteção contra a palma da mão (menu Caneta)
+Logo nova: os dois gatinhos no ícone e na galeria
+Da 0.4: desfazer com dois dedos não arrasta mais a tela
+Da 0.4: 17 lápis novos, e deitar a caneta serve para sombrear
+Da 0.4: firmeza do sensor e proteção contra a palma (menu Caneta)
