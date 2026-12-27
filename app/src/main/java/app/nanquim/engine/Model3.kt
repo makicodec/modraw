@@ -8,8 +8,11 @@ enum class Body(val label: String, val file: String, val start: Float) { CABECA(
 enum class Skin(val label: String, val tail: String) { SUPERFICIE("Superfície", ""), PLANOS("Planos", "-planos"), MUSCULOS("Músculos", "-musculos") }
 
 /** Malha pronta para a placa de vídeo. y para cima, frente em +z, em metros, com a origem perto do meio do modelo. */
-class Mesh3(val pos: FloatArray, val nor: FloatArray, val col: ByteArray?, val idx: IntArray) {
+class Mesh3(val pos: FloatArray, val nor: FloatArray, val col: ByteArray?, val idx: IntArray, /** Lugar de cada ponto na folha de desenho (0 a 1), se o modelo aceita riscos. */ val uv: FloatArray? = null) {
     val lo = FloatArray(3) { i -> var v = Float.MAX_VALUE; var k = i; while (k < pos.size) { v = min(v, pos[k]); k += 3 }; v }; val hi = FloatArray(3) { i -> var v = -Float.MAX_VALUE; var k = i; while (k < pos.size) { v = max(v, pos[k]); k += 3 }; v }
+    /** A caixa que a câmera enquadra. Ao arrastar um ponto ela fica como estava, para o corpo não mudar de tamanho na tela. */
+    var fitLo = lo; var fitHi = hi
+    fun fit(m: Mesh3) { fitLo = m.fitLo; fitHi = m.fitHi }
     companion object {
         /** Lê o formato .m3d (diferenças em inteiros de tamanho variável). Com flat, cada triângulo ganha pontos próprios e fica chapado. */
         fun read(s: InputStream, flat: Boolean): Mesh3 {
@@ -21,6 +24,8 @@ class Mesh3(val pos: FloatArray, val nor: FloatArray, val col: ByteArray?, val i
             val col = if (tint) ByteArray(nv * 4) else null; if (col != null) for (c in 0 until 3) { var v = 0; for (i in 0 until nv) { v += b[p++]; col[i * 4 + c] = v.toByte() } }
             var v = 0; val idx = IntArray(nt * 3) { v += num(); require(v in 0 until nv) { "modelo 3D inválido" }; v }; return build(pos, col, idx, flat)
         }
+        /** O modelo m com o detalhe t (0 = só as massas grandes). r: tamanho do que se junta, em metros. */
+        fun simple(m: Mesh3, f: Relief, t: Float): Mesh3 { val o = f.at(t); if (o.sharp <= 0f) return Mesh3(o.pos, o.nor, o.col, m.idx); return build(o.pos, o.col, m.idx, false).also { o.mix(it.nor, o.nor) } }
         fun build(pos: FloatArray, col: ByteArray?, idx: IntArray, flat: Boolean): Mesh3 {
             val nor = FloatArray(if (flat) idx.size * 3 else pos.size); val q = if (flat) FloatArray(idx.size * 3) else pos; val f = FloatArray(3); var t = 0
             while (t < idx.size) { val a = idx[t] * 3; val b = idx[t + 1] * 3; val c = idx[t + 2] * 3; val ux = pos[b] - pos[a]; val uy = pos[b + 1] - pos[a + 1]; val uz = pos[b + 2] - pos[a + 2]; val vx = pos[c] - pos[a]; val vy = pos[c + 1] - pos[a + 1]; val vz = pos[c + 2] - pos[a + 2]
@@ -46,15 +51,20 @@ class Cam3(var yaw: Float = 0f, var pitch: Float = 0f, var zoom: Float = 1f, var
     fun scale(k: Float) { zoom = (zoom * k).coerceIn(.4f, ZOOM) }
     private fun rot(): FloatArray { val a = yaw * PI.toFloat() / 180; val b = pitch * PI.toFloat() / 180; val ca = cos(a); val sa = sin(a); val cb = cos(b); val sb = sin(b); return floatArrayOf(ca, sb * sa, -cb * sa, 0f, 0f, cb, sb, 0f, sa, -sb * ca, cb * ca, 0f, 0f, 0f, 0f, 1f) }
     /** Altura visível no plano do alvo, em metros. */
-    fun frame(m: Mesh3, asp: Float): Float { val h = m.hi[1] - m.lo[1]; val w = hypot(m.hi[0] - m.lo[0], m.hi[2] - m.lo[2]).coerceAtMost(max(m.hi[0] - m.lo[0], m.hi[2] - m.lo[2]) * 1.15f); return max(h, w / asp) * 1.2f / zoom }
+    fun frame(m: Mesh3, asp: Float): Float { val a = m.fitLo; val b = m.fitHi; val h = b[1] - a[1]; val w = hypot(b[0] - a[0], b[2] - a[2]).coerceAtMost(max(b[0] - a[0], b[2] - a[2]) * 1.15f); return max(h, w / asp) * 1.2f / zoom }
     /** Desloca o alvo por uma parte da altura da tela; o alvo não sai da caixa do modelo. */
-    fun pan(dx: Float, dy: Float, m: Mesh3, asp: Float) { val r = rot(); val f = frame(m, asp); for (i in 0 until 3) at[i] = (at[i] - (r[i * 4] * dx - r[i * 4 + 1] * dy) * f).coerceIn(m.lo[i], m.hi[i]) }
-    fun center(m: Mesh3) { for (i in 0 until 3) at[i] = (m.lo[i] + m.hi[i]) / 2; zoom = 1f }
-    class View(val v: FloatArray, val p: FloatArray, val dist: Float, val half: Float, val deep: Float)
+    fun pan(dx: Float, dy: Float, m: Mesh3, asp: Float) { val r = rot(); val f = frame(m, asp); for (i in 0 until 3) at[i] = (at[i] - (r[i * 4] * dx - r[i * 4 + 1] * dy) * f).coerceIn(m.fitLo[i], m.fitHi[i]) }
+    fun center(m: Mesh3) { m.fitLo = m.lo; m.fitHi = m.hi; for (i in 0 until 3) at[i] = (m.lo[i] + m.hi[i]) / 2; zoom = 1f }
+    class View(val v: FloatArray, val p: FloatArray, val dist: Float, val half: Float, val deep: Float) {
+        /** Onde o ponto do modelo aparece: x e y de 0 a 1 (y para baixo) e a distância até a câmera. */
+        fun screen(x: FloatArray): FloatArray { val q = M4.at(v, x[0], x[1], x[2]); val s = M4.at(p, q[0], q[1], q[2]); return floatArrayOf((s[0] + 1) / 2, (1 - s[1]) / 2, -q[2]) }
+        /** O ponto do modelo que aparece em x, y (de 0 a 1) a essa distância da câmera. */
+        fun world(x: Float, y: Float, deep: Float): FloatArray { val cx = (x * 2 - 1) * deep / p[0] - v[12]; val cy = (1 - y * 2) * deep / p[5] - v[13]; val cz = -deep - v[14]; return FloatArray(3) { v[it * 4] * cx + v[it * 4 + 1] * cy + v[it * 4 + 2] * cz } }
+    }
     /** Mudar a distância focal afasta ou aproxima a câmera e o modelo continua do mesmo tamanho. A câmera nunca entra no modelo: no zoom forte, quem aproxima é a lente. */
     fun view(m: Mesh3, asp: Float): View {
-        val r = rot(); val f = frame(m, asp); val small = if (asp >= 1f) f else f * asp; var deep = 0f; var back = 0f; for (i in 0 until 3) { val z = r[i * 4 + 2]; val a = z * (m.lo[i] - at[i]); val b = z * (m.hi[i] - at[i]); deep += max(a, b); back += min(a, b) }
-        val t = 12f / focal; val dist = max(small / (2 * t), deep * 1.08f + .01f); val h = f / 2; val n = max((dist - deep) * .8f, dist * .02f); val z = dist - back * 1.05f + .01f
+        val r = rot(); val f = frame(m, asp); val small = if (asp >= 1f) f else f * asp; var deep = 0f; var back = 0f; var near = 0f; for (i in 0 until 3) { val z = r[i * 4 + 2]; val a = z * (m.lo[i] - at[i]); val b = z * (m.hi[i] - at[i]); deep += max(a, b); back += min(a, b); near += max(z * (m.fitLo[i] - at[i]), z * (m.fitHi[i] - at[i])) }
+        val t = 12f / focal; val dist = max(small / (2 * t), near * 1.08f + .01f); val h = f / 2; val n = max((dist - deep) * .8f, dist * .02f); val z = dist - back * 1.05f + .01f
         val v = r.copyOf(); for (i in 0 until 3) v[12 + i] = -(r[i] * at[0] + r[4 + i] * at[1] + r[8 + i] * at[2]); v[14] -= dist
         val p = FloatArray(16); p[5] = dist / h; p[0] = p[5] / asp; p[10] = -(z + n) / (z - n); p[14] = -2 * z * n / (z - n); p[11] = -1f; return View(v, p, dist, h, max(deep, -back))
     }
@@ -80,7 +90,15 @@ class Lamp(var az: Float = -45f, var alt: Float = 40f, var power: Float = 1f, va
 
 /** Tudo o que está na tela do modelo, para voltar igual na próxima vez. */
 class Scene3(var body: Body = Body.CABECA, var skin: Skin = Skin.SUPERFICIE, val cam: Cam3 = Cam3(Body.CABECA.start), val lamp: Lamp = Lamp()) {
+    var figure = Figure.Kind.MULHER.f; /** A pose; null = ainda em pé, sem ninguém ter mexido. */ var stance: Stance? = null; /** Detalhe dos músculos, de 0 a 1. */ var detail = 1f
+    /** A escultura antiga, que não se mexe. */ var statue = false; /** Pontos de arrastar à vista. */ var grips = true; /** Pés presos no chão. */ var feet = true
+    /** Nome do penteado; null = sem cabelo. */ var hair: String? = null; var tint = Hair.Color.CASTANHO.rgb
+    /** O corpo que se mexe está na tela. */ val doll get() = body == Body.CORPO && !statue
     val file get() = "modelos/${body.file}${skin.tail}.m3d"; val name get() = "${body.label} 3D, ${skin.label.lowercase()}"
-    fun write() = listOf(body.name, skin.name, cam.yaw, cam.pitch, cam.focal, lamp.az, lamp.alt, lamp.power, lamp.hard, lamp.soft).joinToString(" ")
-    companion object { fun read(s: String?): Scene3 { val o = Scene3(); val t = s?.split(' ') ?: return o; try { val f = t.drop(2).map { it.toFloat() }; if (f.size != 8 || f.any { !it.isFinite() }) return o; o.body = Body.valueOf(t[0]); o.skin = Skin.valueOf(t[1]); o.cam.yaw = f[0].coerceIn(-180f, 180f); o.cam.pitch = f[1].coerceIn(-89f, 89f); o.cam.focal = f[2].coerceIn(Cam3.NEAR, Cam3.FAR); o.lamp.az = f[3].coerceIn(-180f, 180f); o.lamp.alt = f[4].coerceIn(-90f, 90f); o.lamp.power = f[5].coerceIn(0f, 2f); o.lamp.hard = f[6].coerceIn(0f, 1f); o.lamp.soft = f[7].coerceIn(0f, 1f) } catch (e: IllegalArgumentException) { return Scene3() }; return o } }
+    private fun bit(b: Boolean) = if (b) 1 else 0
+    fun write() = (listOf(body.name, skin.name, cam.yaw, cam.pitch, cam.focal, lamp.az, lamp.alt, lamp.power, lamp.hard, lamp.soft) + listOf(figure.run { "$sex,$age,$muscle,$weight,$height" }, stance?.write() ?: "-", detail, bit(statue), bit(grips), bit(feet), hair?.replace(' ', '_') ?: "-", tint)).joinToString(" ")
+    companion object {
+        fun read(s: String?): Scene3 { val o = Scene3(); val t = s?.split(' ') ?: return o; try { val f = t.subList(2, min(10, t.size)).map { it.toFloat() }; if (f.size != 8 || f.any { !it.isFinite() }) return o; o.body = Body.valueOf(t[0]); o.skin = Skin.valueOf(t[1]); o.cam.yaw = f[0].coerceIn(-180f, 180f); o.cam.pitch = f[1].coerceIn(-89f, 89f); o.cam.focal = f[2].coerceIn(Cam3.NEAR, Cam3.FAR); o.lamp.az = f[3].coerceIn(-180f, 180f); o.lamp.alt = f[4].coerceIn(-90f, 90f); o.lamp.power = f[5].coerceIn(0f, 2f); o.lamp.hard = f[6].coerceIn(0f, 1f); o.lamp.soft = f[7].coerceIn(0f, 1f)
+            if (t.size >= 16) { val g = t[10].split(',').map { it.toFloat() }; if (g.size == 5 && g.all { it.isFinite() }) o.figure = Figure(g[0], g[1], g[2], g[3], g[4]).fix(); o.stance = Stance.read(t[11]); t[12].toFloat().let { if (it.isFinite()) o.detail = it.coerceIn(0f, 1f) }; o.statue = t[13] == "1"; o.grips = t[14] == "1"; o.feet = t[15] == "1" }; if (t.size >= 18) { o.hair = t[16].takeIf { it != "-" }?.replace('_', ' '); o.tint = t[17].toInt() and 0xffffff } } catch (e: IllegalArgumentException) { return Scene3() }; return o }
+    }
 }

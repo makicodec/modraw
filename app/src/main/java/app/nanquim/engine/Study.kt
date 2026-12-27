@@ -4,7 +4,7 @@ import java.io.File
 import java.util.Properties
 
 /** Exercícios do menu Estudo. O nome da constante vai para o arquivo: não renomear. */
-enum class Ex(val label: String) { LIVRE("Estudo livre"), COMPARAR("Comparação com a referência"), VALORES("Checagem de valores"), POSES("Sessão de poses"), MEMORIA("Desenho de memória"), MODELO("Modelo 3D") }
+enum class Ex(val label: String) { LIVRE("Estudo livre"), COMPARAR("Comparação com a referência"), VALORES("Checagem de valores"), POSES("Sessão de poses"), MEMORIA("Desenho de memória"), MODELO("Modelo 3D"), PERSPECTIVA("Perspectiva") }
 
 /**
  * Cronômetro por blocos. Recebe a hora de fora (ms de um relógio que só anda para a frente), então não depende da tela estar acesa nem de quantas vezes é consultado.

@@ -30,6 +30,8 @@ class RefState {
     var bmp: Bitmap? = null; var name = ""
     /** Versão em cinza para a checagem de valores; vazia quando a referência aparece em cores. */
     var gray: Bitmap? = null
+    /** Guia de luz desenhado por cima da imagem. */
+    var over: ((Canvas, Matrix) -> Unit)? = null
     var scale = 1f; var rot = 0f; var flip = false; var ox = 0f; var oy = 0f
     /** Enquadramento automático, até a pessoa mexer no zoom ou na posição. */
     var auto = true
@@ -52,7 +54,7 @@ class RefView(x: Context, private val s: RefState, private val deaf: () -> Boole
     fun turn(d: Float, x: Float = width / 2f, y: Float = height / 2f) { s.rot = (s.rot + d) % 360f; if (!s.auto) { val a = d * PI.toFloat() / 180; val fx = x - width / 2f; val fy = y - height / 2f; val u = s.ox - fx; val v = s.oy - fy; s.ox = fx + u * cos(a) - v * sin(a); s.oy = fy + u * sin(a) + v * cos(a) }; upd() }
     fun mirror() { s.flip = !s.flip; s.rot = -s.rot; s.ox = -s.ox; upd() }
     fun fit() { s.fit(); upd() }
-    override fun onDraw(c: Canvas) { c.drawColor(Th.p.mat); (s.gray ?: s.bmp)?.let { c.drawBitmap(it, m, p) } }
+    override fun onDraw(c: Canvas) { c.drawColor(Th.p.mat); (s.gray ?: s.bmp)?.let { c.drawBitmap(it, m, p); s.over?.invoke(c, m) } }
     override fun performClick(): Boolean { super.performClick(); if (s.bmp == null) pick(); return true }
     private fun anchor(e: MotionEvent, skip: Int = -1) { var n = 0; lx = 0f; ly = 0f; for (i in 0 until e.pointerCount) if (i != skip) { lx += e.getX(i); ly += e.getY(i); n++ }; lx /= maxOf(1, n); ly /= maxOf(1, n); if (n >= 2) { val i = if (skip == 0) 1 else 0; val j = if (skip == i + 1) i + 2 else i + 1; ld = hypot(e.getX(j) - e.getX(i), e.getY(j) - e.getY(i)); la = atan2(e.getY(j) - e.getY(i), e.getX(j) - e.getX(i)) } }
     override fun onTouchEvent(e: MotionEvent): Boolean {

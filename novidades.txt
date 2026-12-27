@@ -1,8 +1,8 @@
-Novo menu Estudo, com referência ao lado do desenho, cronômetro e histórico
-Modelo 3D de cabeça, mão e corpo, em superfície, planos e músculos, com luz ajustável
-Checagem de valores: veja o desenho em cinza, com todos os tons ou só 3, 4 ou 5
-Comparação com a referência: sobrepor, alternar, dividir a tela ou medir
-Sessão de poses com tempo contado, usando as suas fotos
-Desenho de memória: observe, a imagem some e você desenha
-Novas cores no tema Matchá e cinza neutro em volta da tela
-Correção: linhas fracas que apareciam na tela de desenho
+Corpo 3D com 13 tipos prontos e pontos que você arrasta para montar a pose
+49 penteados 3D em 8 tipos, com a cor que você quiser
+Desenhe direto na pele do corpo 3D: o risco acompanha a pose
+Virar desenho: a vista do modelo vira camadas com linhas, sombras, profundidade e perspectiva
+Área de perspectiva com 9 lições, 4 exercícios e uma guia para usar no desenho
+Ver em cinza agora divide a tela entre cores e tons e mostra pontos de luz e sombra
+Medidor de detalhe muscular, de 0 a 100
+Salvar o modelo em arquivo .stl

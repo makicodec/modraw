@@ -1,0 +1,50 @@
+import app.nanquim.engine.*
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.*
+
+private var bad = 0
+private fun h3(n: String, c: Boolean, x: Any = "") { println((if (c) "ok     " else "FALHOU ") + n + " " + x); if (!c) bad++ }
+private val dir = listOf("app/src/main/assets", "src/main/assets").map { File(it) }.first { it.exists() }
+private fun pose(vararg v: Pair<Int, Float>, from: Stance = Stance()) = from.copy().apply { for ((i, x) in v) this[i] = x }
+
+/** Mede quanto o cabelo entra na pele alisada que aparece na tela, por raio na direção da normal do ponto de pele mais perto. */
+private class Depth(val v: FloatArray, idx: IntArray, low: Float) { val n = Mesh3.build(v, null, idx, false).nor; private val g = HashMap<Long, MutableList<Int>>(); private fun key(x: Int, y: Int, z: Int) = (x + 500L) * 1_000_000 + (y + 500L) * 1000 + z + 500
+    init { for (i in 0 until v.size / 3) if (v[i * 3 + 1] > low) g.getOrPut(key(floor(v[i * 3] / C).toInt(), floor(v[i * 3 + 1] / C).toInt(), floor(v[i * 3 + 2] / C).toInt())) { ArrayList(4) }.add(i) }
+    fun at(p: FloatArray, o: Int): Float { val x = floor(p[o] / C).toInt(); val y = floor(p[o + 1] / C).toInt(); val z = floor(p[o + 2] / C).toInt(); var best = 9f; var k = -1; for (a in -1..1) for (b in -1..1) for (c in -1..1) for (i in g[key(x + a, y + b, z + c)] ?: continue) { val d = hypot(hypot(p[o] - v[i * 3], p[o + 1] - v[i * 3 + 1]), p[o + 2] - v[i * 3 + 2]); if (d < best) { best = d; k = i } }; return if (k < 0) 9f else (0 until 3).sumOf { ((p[o + it] - v[k * 3 + it]) * n[k * 3 + it]).toDouble() }.toFloat() }
+    private companion object { const val C = .02f } }
+
+private fun save(f: File, body: Mesh3, hair: Mesh3?, low: Float) { val keep = ArrayList<Int>(); for (t in body.idx.indices step 3) if ((0 until 3).all { body.pos[body.idx[t + it] * 3 + 1] > low && abs(body.pos[body.idx[t + it] * 3]) < .27f }) for (c in 0 until 3) keep.add(body.idx[t + c]); val nb = body.pos.size / 3; val nh = (hair?.pos?.size ?: 0) / 3; val nt = keep.size / 3 + (hair?.idx?.size ?: 0) / 3
+    val b = ByteBuffer.allocate(12 + (nb + nh) * 28 + nt * 12).order(ByteOrder.LITTLE_ENDIAN); b.putInt(nb + nh).putInt(nt).putInt(0); for (m in listOfNotNull(body, hair)) m.pos.forEach { b.putFloat(it) }; for (m in listOfNotNull(body, hair)) m.nor.forEach { b.putFloat(it) }; for (i in 0 until nb) b.putInt(0xFF9BA1A6.toInt()); hair?.col?.let { b.put(it) }; keep.forEach { b.putInt(it) }; hair?.idx?.forEach { b.putInt(it + nb) }; f.writeBytes(b.array().copyOf(b.position())) }
+
+fun main(args: Array<String>) {
+    val kit = File(dir, "modelos/corpo.mc").inputStream().use { BodyKit(it) }; val t0 = System.nanoTime(); val file = File(dir, "modelos/cabelos.mc"); val hair = file.inputStream().use { Hair(it) }; val ms = (System.nanoTime() - t0) / 1e6
+    fun skin(v: FloatArray): Mesh3 { val o = FloatArray(kit.mesh.size * 3); kit.mesh.run(v, o); return Mesh3.build(o, null, kit.mesh.idx, false) }
+    if (args.isNotEmpty()) { // HairTestKt previa pasta corpo pose [nomes]: grava as malhas para ferramentas/modelos3d/cabelos_ver.py
+        val out = File(args[1]).apply { mkdirs() }; val r = kit.rest(Figure.Kind.valueOf(args[2]).f); val p = when (args[3]) { "gira" -> pose(Stance.NECK + 2 to 65f); "desce" -> pose(Stance.NECK to 45f); "sobe" -> pose(Stance.NECK to -45f); "lado" -> pose(Stance.NECK + 1 to 38f, Stance.NECK + 2 to 30f); else -> null }; val k = p?.let { r.fk(it) }; val v = if (k == null) r.v else FloatArray(r.v.size).also { k.skin(r.v, kit.bi, kit.bw, it) }; val b = skin(v); val cs = Hair.Color.values()
+        for ((i, s) in hair.styles.withIndex()) { if (args.size > 4 && args.drop(4).none { s.name == it || s.type == it }) continue; val w = hair.fit(kit, r, s); val col = w.paint(if (args.size > 4 || args[2] != "MULHER") Hair.Color.CASTANHO else cs[i * 5 % cs.size]); val m = if (k == null) w.mesh(col) else w.pose(k, col); save(File(out, "%02d_%s.bin".format(i, s.name)), b, m, min(r.top - .27f, m.lo[1] - .02f)) }; return }
+    h3("arquivo lido em ${"%.1f".format(ms)} ms", hair.styles.size >= 32, "${hair.styles.size} penteados, ${file.length() / 1024} KB"); for (t in hair.types) h3("  $t", hair.of(t).size >= 4, hair.of(t).joinToString { it.name }); h3("nomes sem repetir", hair.styles.map { it.name }.toSet().size == hair.styles.size)
+    val first = kit.rest(Figure.Kind.MULHER.f); repeat(6) { for (s in hair.styles) hair.fit(kit, first, s) }  // aquece
+    var slow = 0.0; var slowPose = 0.0; var most = 0; var mostV = 0; var heavy = ""; var slowest = ""; val turn = listOf("de lado" to pose(Stance.NECK + 2 to 70f), "para baixo" to pose(Stance.NECK to 45f), "para trás" to pose(Stance.NECK to -45f), "inclinada" to pose(Stance.NECK + 1 to 38f))
+    for (kd in listOf(Figure.Kind.MULHER, Figure.Kind.HOMEM, Figure.Kind.FORTE, Figure.Kind.CHEIA, Figure.Kind.IDOSO)) { val r = kit.rest(kd.f); val sk = skin(r.v); val d = Depth(sk.pos, sk.idx, r.top - .62f); var worst = 0f; var who = ""; var many = 0; var all = 0; val hurt = HashMap<String, Int>()
+        val ks = turn.map { (n, p) -> val k = r.fk(p); val o = FloatArray(r.v.size); k.skin(r.v, kit.bi, kit.bw, o); val m = skin(o); Triple(n, k, Depth(m.pos, m.idx, -9f)) }; val face = r.jt(Bones.HEAD)[1]; val deepPose = Array(ks.size) { 0 }; val tot = Array(ks.size) { 0 }; val poseWho = Array(ks.size) { "" }; val poseMax = FloatArray(ks.size); val long = IntArray(ks.size); var longAll = 0
+        for (s in hair.styles) { val a = System.nanoTime(); val w = hair.fit(kit, r, s); ((System.nanoTime() - a) / 1e6).let { if (it > slow) { slow = it; slowest = s.name } }; if (w.triangles > most) { most = w.triangles; heavy = s.name }; mostV = max(mostV, w.pos.size / 3); val ok = w.pos.all { it.isFinite() } && w.nor.all { it.isFinite() }; if (!ok) h3("${s.name} em ${kd.label}: números inválidos", false)
+            var i = w.capPoints; while (i < w.pos.size / 3) { val z = d.at(w.pos, i * 3); all++; if (z < -.0015f) { many++; hurt.merge(s.name, 1, Int::plus) }; if (z < worst) { worst = z; who = s.name }; i += 3 }
+            val col = w.paint(Hair.Color.PRETO); for ((q, e) in ks.withIndex()) { val b = System.nanoTime(); val m = w.pose(e.second, col); slowPose = max(slowPose, (System.nanoTime() - b) / 1e6); var hurtHere = 0; i = w.capPoints; while (i < w.pos.size / 3) { if (w.pos[i * 3 + 1] > face) { tot[q]++; val z = e.third.at(m.pos, i * 3); if (z < -.003f) { deepPose[q]++; hurtHere++ }; if (z < poseMax[q]) { poseMax[q] = z; poseWho[q] = s.name } }; i += 7 }
+                var g = 0; i = w.capPoints; while (i < w.pos.size / 3) { if (e.third.at(m.pos, i * 3) < -.003f) g++; if (q == 0) longAll++; i += 7 }; long[q] += g } }
+        h3("${kd.label}: em pé, nada dentro da pele", many < all * .002 && worst > -.008f, "${many} de $all pontos, pior ${"%.1f".format(-worst * 1000)} mm ($who) ${hurt.entries.sortedBy { -it.value }.take(4)}")
+        for ((q, e) in ks.withIndex()) h3("  cabeça ${e.first}: testa, orelha e nuca livres", deepPose[q] < tot[q] * .01, "${deepPose[q]} de ${tot[q]}, pior ${"%.1f".format(-poseMax[q] * 1000)} mm (${poseWho[q]})")
+        h3("  cabelo que entra mais de 3 mm no corpo ao mover a cabeça", long.all { it < longAll * .03 }, turn.indices.joinToString { "${turn[it].first} ${"%.2f".format(long[it] * 100f / longAll)}%" }) }
+    h3("triângulos dentro do limite", most <= 62_000, "$most triângulos ($heavy), $mostV pontos"); h3("ajuste rápido", slow < 60, "%.1f ms no pior caso (%s)".format(slow, slowest)); 
+    h3("faces para fora", hair.styles.all { s -> val w = hair.fit(kit, first, s); var vol = 0.0; var t = 0; while (t < w.idx.size) { if (w.idx[t] >= w.capPoints) { val p = FloatArray(9) { w.pos[w.idx[t + it / 3] * 3 + it % 3] }; vol += p[0] * (p[4] * p[8] - p[5] * p[7]) - p[1] * (p[3] * p[8] - p[5] * p[6]) + p[2] * (p[3] * p[7] - p[4] * p[6]) }; t += 3 }; vol > 0 })
+    val r = kit.rest(Figure.Kind.MULHER.f); val k = r.fk(turn[0].second); val ws = hair.styles.map { hair.fit(kit, r, it) }; val col = ws.map { it.paint(Hair.Color.LOIRO) }; repeat(20) { for ((i, w) in ws.withIndex()) w.pose(k, col[i]) }; val times = ws.indices.map { i -> val a = System.nanoTime(); repeat(10) { ws[i].pose(k, col[i]) }; (System.nanoTime() - a) / 1e7 }; h3("pose rápida", times.sorted()[times.size * 9 / 10] < 4, "média %.2f ms, pior %.2f ms".format(times.average(), times.max()))
+    h3("tom muda com a cor", ws[0].paint(Hair.Color.LOIRO).sumOf { it.toInt() and 255 } > ws[0].paint(Hair.Color.PRETO).sumOf { it.toInt() and 255 } * 1.8)
+    val raw = file.readBytes(); var safe = true; for (cut in listOf(0, 10, 40, 5000, raw.size - 3)) try { Hair(raw.copyOf(cut).inputStream()); safe = false } catch (e: RuntimeException) { }; h3("arquivo cortado é recusado sem travar", safe)
+    // cabelo e corpo numa malha só
+    val map = File(dir, "modelos/corpo-uv.mc").inputStream().use { SkinMap(it, kit) }; val body = map.wrap(skin(FloatArray(r.v.size).also { k.skin(r.v, kit.bi, kit.bw, it) })); val wig = Wig(ws[0], Hair.Color.RUIVO.rgb); val m = wig.on(body, k); val m2 = wig.on(map.wrap(skin(r.v)), r.fk(turn[1].second)); val nb = body.pos.size
+    h3("corpo primeiro, na mesma ordem", (0 until nb).all { m.pos[it] == body.pos[it] } && body.idx.indices.all { m.idx[it] == body.idx[it] } && m.pos.size == nb + ws[0].pos.size && m.uv!!.size == m.pos.size / 3 * 2 && m.idx.all { it in 0 until m.pos.size / 3 })
+    h3("ao mudar só a pose, triângulos e folha continuam os mesmos", m2.idx === m.idx && m2.uv === m.uv && m2.col === m.col); h3("riscar funciona com cabelo", try { Surface3(map).pose(m); true } catch (e: IllegalArgumentException) { false })
+    val free = body.uv!!.let { u -> (u.indices step 2).minOf { hypot(u[it], u[it + 1]) } }; h3("canto da folha livre de riscos", free * 2048 > 24, "a pele mais perto está a ${(free * 2048).toInt()} pontos de 2048"); val bald = Wig(ws[0], Hair.Color.AZUL.rgb).on(skin(r.v), k); h3("sem folha também junta", bald.uv == null && bald.col!!.size == bald.pos.size / 3 * 4)
+    println(if (bad == 0) "TUDO CERTO" else "$bad FALHAS"); if (bad > 0) kotlin.system.exitProcess(1)
+}

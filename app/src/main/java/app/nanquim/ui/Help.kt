@@ -4,7 +4,7 @@ package app.nanquim.ui
 object Help {
     class Tip(val name: String, val what: String, val how: String) { val opens get() = name in OPEN }
     private val OPEN = setOf("Menu", "Arquivo", "Editar", "Tela", "Camada", "Seleção", "Filtro", "Exibir", "Estudo", "Caneta (menu)", "Pincéis e propriedades", "Cores", "Camadas", "Estabilizador", "Simetria", "Pressão da caneta", "Botões da caneta", "Opções do pincel", "Mais opções de camada", "Modo", "Mesclagem", "Motor", "Paleta")
-    private val map: Map<String, Tip> by lazy { (T1 + T2 + T3).lines().mapNotNull { l -> val p = l.split('|'); if (p.size == 3) p[0].trim() to Tip(p[0].trim().substringAfter('/'), p[1].trim(), p[2].trim()) else null }.toMap() }
+    private val map: Map<String, Tip> by lazy { (T1 + T2 + T3 + ToneHelp.T + T_PERSP).lines().mapNotNull { l -> val p = l.split('|'); if (p.size == 3) p[0].trim() to Tip(p[0].trim().substringAfter('/'), p[1].trim(), p[2].trim()) else null }.toMap() }
     fun find(raw0: String, ctx: String? = null): Tip? { val raw = raw0.removeSuffix(" (ligado)").trim(); val n = raw.trimEnd('…'); map["$ctx/$n"]?.let { return it }; map[n]?.let { return it }
         if (Regex("[a-z]\\) .*").matches(n)) krita[n.take(1)]?.let { return Tip(n, it, "Toque para ver os pincéis desta letra e escolha um.") }
         if (n.startsWith("Vista: ")) return map["Vista"]; if (n.startsWith("Editar ")) return map["Editar sessão"]
@@ -49,7 +49,7 @@ Pular bloco|Vai para o próximo bloco de tempo. No último, encerra.|Toque uma v
 Som do cronômetro|Avisa quando faltam 10 segundos e quando o bloco acaba.|Toque para ligar ou desligar. O volume é o de mídia do aparelho.
 Fechar cronômetro|Tira o cronômetro da tela.|Toque uma vez. O desenho continua aberto.
 Terminei|Guarda o estudo com o desenho, o tempo e a referência.|Toque quando acabar. O resultado aparece em seguida.
-Ver em cinza|Mostra o desenho sem as cores, para conferir luz e sombra. As cores continuam guardadas.|Toque para ligar e desligar, ou use a tecla V. Segure para escolher os tons. Dá para continuar desenhando.
+Ver em cinza|Divide a tela: de um lado as cores, do outro só luz e sombra em cinza, com pontos de luz. As cores continuam guardadas.|Toque para ligar e desligar, ou use a tecla V. Segure para escolher os tons. Dá para continuar desenhando.
 Checagem de valores|Mostra luz e sombra em cinza, com todos os tons ou só 3, 4 ou 5.|Escolha os tons e arraste os limites entre eles. O desenho e o arquivo não mudam.
 Tons|Quantos tons de cinza aparecem.|Use 3 tons para ver as massas de luz e sombra. Use todos para conferir as passagens.
 Limites iguais|Volta os limites entre os tons ao padrão.|Toque uma vez.
@@ -112,9 +112,9 @@ Espelhar a referência|Inverte a referência na horizontal, só nesta comparaç�
 Vendo o desenho|Diz qual imagem está na tela.|Toque para ver a referência.
 Vendo a referência|Diz qual imagem está na tela.|Toque para ver o desenho.
 Alternar sozinho|Troca as imagens sem você tocar.|Ligue e ajuste o tempo de cada imagem.
-Modelo 3D|Cabeça, mão e corpo com luz ajustável, para usar como referência.|Escolha o modelo, acerte o ângulo e a luz e toque em Usar como referência.
+Modelo 3D|Cabeça, mão e um corpo que se mexe, com luz ajustável, para usar como referência.|Escolha o corpo, faça a pose, acerte o ângulo e a luz e toque em Usar como referência.
 Usar como referência|Tira uma imagem do modelo como está na tela e leva para o painel de referência.|Acerte o ângulo e a luz antes. A imagem não entra nas camadas do desenho.
-Modelo 3D na tela|O modelo que você está vendo.|Arraste para girar. Com dois dedos, desloque e aproxime. No mouse, a roda aproxima e o botão direito desloca.
+Modelo 3D na tela|O modelo que você está vendo.|Arraste para girar. No corpo, arraste um ponto para mudar a pose. Com dois dedos, desloque e aproxime. No mouse, a roda aproxima e o botão direito desloca.
 Girar o modelo|Arrastar passa a girar o modelo.|Toque e arraste sobre o modelo.
 Deslocar o modelo|Arrastar passa a mover o modelo na tela.|Útil para quem usa só a caneta. Com os dedos, use dois.
 Afastar o modelo|Mostra o modelo menor.|Toque uma ou mais vezes.
@@ -122,10 +122,72 @@ Aproximar o modelo|Mostra o modelo maior.|Toque uma ou mais vezes.
 Enquadrar o modelo|Mostra o modelo inteiro e centralizado. O ângulo não muda.|Toque uma vez.
 Cabeça|Mostra a cabeça com o pescoço.|Toque uma vez.
 Mão|Mostra a mão direita com o punho.|Toque uma vez.
-Corpo|Mostra o corpo inteiro em pé.|Toque uma vez.
+Corpo|O corpo inteiro, que se mexe pelos pontos.|Escolha o tipo de corpo e depois a pose.
 Superfície|O modelo com a pele lisa.|Bom para estudar luz e volume.
 Planos|O modelo dividido em faces simples.|Bom para entender onde a luz muda.
-Músculos|O modelo com músculos, tendões e ossos.|Bom para estudar anatomia. A pessoa não é a mesma da superfície, então a proporção muda um pouco.
+Músculos|O modelo com músculos, tendões e ossos.|Bom para estudar anatomia. No Corpo eles acompanham a pose e o tipo de corpo.
+Cabelo|Penteados para o corpo 3D, em 8 tipos.|Escolha o tipo e toque na miniatura.
+Cores prontas do cabelo|Doze cores, das naturais às fantasia.|Toque numa cor.
+Outra cor de cabelo|Abre o seletor para qualquer cor.|Arraste no seletor e toque em Pronto.
+Levar o cabelo|O arquivo .stl leva o cabelo junto do corpo.|Desligue para salvar só o corpo.
+Riscar|Desenhar direto na pele do corpo 3D.|Toque na aba e depois em Desenhar no corpo.
+Mostrar o corpo com pele|Troca para o corpo que aceita riscos.|Toque uma vez.
+Pose|Faz o corpo se mexer: pontos de arrastar, poses prontas e ajuste fino.|Toque na aba e depois num ponto do corpo.
+Luz|As luzes que iluminam o modelo.|Escolha uma luz pronta ou acerte cada controle.
+Câmera|A lente e as vistas prontas.|Toque na aba para ver as opções.
+Tipo de corpo|Corpos prontos: magro, forte, gordo, baixo, alto, idoso e outros.|Escolha um e ajuste os controles de baixo como quiser. A pose continua a mesma.
+Forma feminina|Mistura as formas de homem e de mulher.|0% é um corpo de homem e 100% um corpo de mulher.
+Força|Quanto o corpo é musculoso.|Arraste para a direita para um corpo mais forte.
+Peso|Do muito magro ao gordo.|50% é o peso médio.
+Idade|Muda a postura e a forma conforme a idade.|De 25 a 90 anos.
+Altura do corpo|A altura da pessoa.|As proporções mudam junto, como nas pessoas de verdade.
+Detalhe muscular|Quantos músculos aparecem separados.|0 junta tudo em massas grandes, bom para começar. 100 mostra cada músculo.
+Salvar em .stl…|Grava o modelo num arquivo para impressora 3D ou outro programa 3D.|O arquivo leva o corpo e a pose que estão na tela.
+Altura da peça|O tamanho que a peça terá na impressora.|Arraste para escolher, em centímetros.
+Escolher onde salvar|Abre as pastas do aparelho para guardar o arquivo.|Escolha a pasta e confirme.
+Usar o corpo que se mexe|Troca para o corpo com pontos de arrastar.|Toque uma vez.
+Pontos do corpo|Mostra ou esconde os pontos de arrastar.|Os pontos nunca saem na imagem de referência.
+Desfazer pose|Volta a pose ou o tipo de corpo anterior.|Toque uma vez por passo.
+Refazer pose|Traz de volta a pose que você desfez.|Toque uma vez por passo.
+Espelhar pose|Troca o lado esquerdo com o direito.|Toque uma vez.
+Pés presos no chão|Ao arrastar o quadril, os pés ficam parados e os joelhos dobram.|Desligue para mover o corpo inteiro.
+Apoiar no chão|Desce ou sobe o corpo até encostar no chão.|Bom depois de mexer nas pernas.
+Pose: em pé|Corpo parado, com os braços soltos.|Bom ponto de partida para outras poses.
+Pose: apoio numa perna|O peso fica numa perna e o quadril inclina.|É a pose clássica das esculturas.
+Pose: andando|Um passo no meio do caminho.|Toque uma vez.
+Pose: correndo|Corrida com os braços dobrados.|Toque uma vez.
+Pose: sentado|Sentado, com as mãos nas coxas.|O banco não aparece. Desenhe o que quiser embaixo.
+Pose: agachado|Agachado, com o tronco para a frente.|Toque uma vez.
+Pose: um joelho no chão|Apoiado num joelho e no outro pé.|Toque uma vez.
+Pose: braços para cima|Em pé, com os dois braços erguidos.|Toque uma vez.
+Pose: soco|Um golpe com o braço direito.|Bom para estudar o braço vindo na sua direção.
+Pose: dança|Um passo de dança numa perna só.|Toque uma vez.
+Pose: pulo|O corpo no ar.|Use Apoiar no chão se quiser descer.
+Pose: deitado|Deitado de costas.|Olhe de cima para ver melhor.
+Abaixar a cabeça|Leva o queixo ao peito ou olha para cima.|Pare onde ficar natural. O pescoço não passa do limite.
+Inclinar a cabeça|Leva a orelha na direção do ombro.|Arraste para um lado ou para o outro.
+Virar a cabeça|Olha para um lado ou para o outro.|Arraste para um lado ou para o outro.
+Curvar as costas|Dobra a coluna para a frente ou para trás.|Arraste devagar. A curva se espalha pela coluna.
+Inclinar o tronco|Dobra a coluna para o lado.|Arraste para um lado ou para o outro.
+Torcer o tronco|Gira os ombros sem girar o quadril.|Dá movimento à pose.
+Virar o corpo|Gira o corpo inteiro no lugar.|A luz e a câmera continuam onde estão.
+Deitar o corpo|Inclina o corpo inteiro para a frente ou para trás.|Depois use Apoiar no chão.
+Inclinar o quadril|Sobe um lado do quadril e desce o outro.|Bom para o apoio numa perna.
+Levantar o braço|Abre o braço para o lado, até em cima.|O ombro sobe junto, como no corpo de verdade.
+Braço para a frente|Leva o braço para a frente ou para trás.|Arraste para um lado ou para o outro.
+Girar o braço|Gira o braço no próprio eixo.|O cotovelo aponta para outro lado.
+Dobrar o cotovelo|Fecha ou estica o braço.|O cotovelo não dobra para trás.
+Girar o antebraço|Vira a palma da mão para cima ou para baixo.|Arraste para um lado ou para o outro.
+Fechar a mão|Da mão aberta ao punho fechado.|Arraste para a direita para fechar.
+Dobrar o punho|Leva a mão para a palma ou para as costas dela.|Arraste para um lado ou para o outro.
+Inclinar a mão|Leva a mão para o lado do polegar ou do mindinho.|Arraste para um lado ou para o outro.
+Dobrar o joelho|Dobra ou estica a perna.|O joelho não dobra para a frente.
+Levantar a coxa|Leva a perna para a frente ou para trás.|Arraste para um lado ou para o outro.
+Abrir a perna|Afasta a perna para o lado.|Arraste para um lado ou para o outro.
+Girar a perna|Gira a perna no próprio eixo.|O pé aponta para dentro ou para fora.
+Levantar o pé|Sobe a ponta do pé ou estica como bailarina.|Arraste para um lado ou para o outro.
+Inclinar o pé|Vira a sola para dentro ou para fora.|Arraste para um lado ou para o outro.
+Dobrar os dedos do pé|Dobra os dedos do pé para cima ou para baixo.|Bom para o pé de trás de quem anda.
 Luz frontal|Luz vinda da frente.|Mostra a forma com poucas sombras.
 Luz 45°|Luz do alto, à esquerda.|É a luz clássica de estudo.
 Luz lateral|Luz vinda do lado esquerdo.|Divide a forma em claro e escuro.
@@ -137,7 +199,48 @@ Intensidade|A força da luz principal.|Arraste. Segure para digitar o número.
 Luz ambiente|Clareia as sombras por igual.|Use pouco para ter contraste.
 Distância focal|A lente da câmera. Número baixo exagera a perspectiva.|O modelo continua do mesmo tamanho. Use 24 para perspectiva forte e 85 para retrato.
 Vista|Leva a câmera para um ângulo pronto.|Toque. Depois ajuste arrastando.
+Desenhar no corpo|Risca roupa, músculos, marcas ou tatuagens direto no corpo 3D.|Toque para ligar. A caneta risca e os dedos giram. O desenho acompanha a pose e o tipo de corpo.
+Risco: lápis|Traço de grafite com grão.|Bom para esboço. Pressione de leve para um traço mais claro.
+Risco: nanquim|Traço firme, que engrossa com a força.|Bom para contorno, costura e tatuagem.
+Risco: macio|Mancha de borda suave.|Bom para sombra, cor de pele e maquiagem.
+Risco: marcador|Cor por igual, que deixa ver o que está embaixo.|Bom para marcar grupos de músculos.
+Risco: borracha|Apaga os riscos do corpo.|Passe por cima. O lado da borracha da caneta também apaga.
+Tamanho do risco|Grossura do traço, medida sobre o corpo.|Arraste para os lados. O tamanho é o mesmo de longe e de perto.
+Opacidade do risco|Quanto o risco cobre a pele.|Arraste para a esquerda para deixar mais transparente.
+Cor do risco|Abre a roda de cores e as paletas.|Toque, escolha e volte a desenhar.
+Cores recentes do risco|As últimas cores usadas no corpo.|Toque numa cor para usar de novo.
+Desfazer o risco|Volta o último risco do corpo.|Toque uma vez por passo.
+Refazer o risco|Traz de volta o risco desfeito.|Toque uma vez por passo.
+Esconder ou mostrar o desenho do corpo|Mostra o corpo com ou sem os riscos.|Toque para trocar. Nada é apagado.
+Limpar o desenho do corpo|Tira todos os riscos do corpo.|Toque e confirme. Dá para voltar com Desfazer.
+Guardar o desenho do corpo|Guarda os riscos com um nome, para usar depois.|Toque e escreva o nome.
+Abrir um desenho do corpo|Põe no corpo um desenho guardado.|Toque e escolha na lista.
+Desenhar nos dois lados|Repete cada risco no outro lado do corpo.|Ligue antes de riscar. Funciona em qualquer pose.
+Riscar com um dedo|Deixa um dedo riscar, para quem está sem caneta.|Com a chave ligada, use dois dedos para deslocar e aproximar.
 Créditos dos modelos|Quem fez os modelos 3D e com qual licença.|Toque para ler.
+Virar desenho|Transforma a vista do modelo em desenho: linhas, sombras, profundidade e perspectiva.|Acerte a pose e o ângulo da câmera antes. Na tela seguinte você escolhe o estilo.
+Prévia do desenho|O desenho como vai ficar.|Arraste para mover. Com dois dedos, aproxime. Dois toques seguidos enquadram.
+Afastar a prévia|Mostra o desenho menor.|Toque uma ou mais vezes.
+Aproximar a prévia|Mostra o desenho maior.|Toque uma ou mais vezes.
+Enquadrar a prévia|Mostra o desenho inteiro.|Toque uma vez.
+Rascunho a lápis|Linha dupla e solta, com sombra riscada a lápis.|Toque e depois acerte os ajustes.
+Estudo/Nanquim|Linha preta que engrossa na sombra, com riscos e massas de preto.|Toque e depois acerte os ajustes.
+Anime (tons chapados)|Linha limpa e sombra em manchas de uma cor só.|Toque e escolha quantos tons.
+Sombreado suave|Linha fina e sombra que passa aos poucos.|Toque e depois acerte a força da sombra.
+Só linhas|Só o contorno e as linhas de dentro.|Toque e depois escolha o detalhe.
+Detalhe das linhas|Quantas linhas aparecem dentro do contorno.|0 deixa só o essencial. 100 mostra músculos, dobras e quinas pequenas.
+Sombra: suave|A sombra passa aos poucos do claro ao escuro.|Toque uma vez.
+Sombra: 2 tons|Luz e sombra, cada uma de uma cor só.|Bom para começar a colorir.
+Sombra: 3 tons|Luz, meio-tom e sombra.|Bom para mostrar volume.
+Sombra: 4 tons|Luz, dois meios-tons e sombra.|Bom para estudar onde a forma vira.
+Força da sombra|Quanto a sombra escurece.|0% tira a sombra.
+Clarear o que está longe|O que está mais longe fica mais claro e azulado, como no ar livre.|Aumente para separar a frente do fundo.
+Horizonte e pontos de fuga|A linha dos olhos e os pontos onde as linhas paralelas se encontram.|Eles saem da câmera que você escolheu. Se um ponto cai fora da imagem, só as linhas até ele aparecem.
+Grade do chão|Quadrados no chão, em perspectiva.|Use para colocar outros objetos no mesmo espaço.
+Caixa em volta|A caixa onde o corpo cabe.|Vermelho é a largura, verde a altura e azul a profundidade.
+Seções do corpo|Fatias em volta dos braços, das pernas e do tronco.|A curva de cada fatia mostra se a parte vem para você ou vai para longe.
+Criar desenho novo com estas camadas|Salva um desenho novo na galeria, com cada parte numa camada, e abre no editor.|Uma camada vazia fica por cima, pronta para você desenhar. As camadas escondidas vão junto, desligadas.
+Só copiar como imagem de referência|Leva a imagem para o painel de referência, sem criar desenho.|A imagem não entra nas camadas.
 Exercícios e histórico|Salva o desenho e abre a tela Estudo.|Toque para começar um exercício ou rever os estudos guardados.
 menu/Caneta (menu)|Pressão, estabilizador, botões da caneta e desenho com o dedo.|Toque para abrir a lista.
 Caneta|Traço firme para contorno e arte-final.|Escolha o pincel no submenu e desenhe. Mais força deixa o traço mais grosso.

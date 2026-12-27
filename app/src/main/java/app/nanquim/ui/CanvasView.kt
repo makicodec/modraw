@@ -17,19 +17,27 @@ class CanvasView(x: Context, private val ed: Ed) : View(x) {
     var grid = 0; private var ox = 0f; private var oy = 0f; private var fitted = false
     var onView: () -> Unit = {}; var onPalette: (Float, Float) -> Unit = { _, _ -> }; var onText: (Float, Float) -> Unit = { _, _ -> }; var onPressure: (Float, Float) -> Unit = { _, _ -> }; var onCrop: () -> Unit = {}; var onDown: () -> Unit = {}
     var crop: FloatArray? = null
+    /** Tela dividida em tons e guia de luz. */
+    var tone: ToneSplit? = null
+    override fun dispatchTouchEvent(e: MotionEvent) = tone?.touch(e) { super.dispatchTouchEvent(it) } ?: super.dispatchTouchEvent(e)
+    override fun dispatchGenericMotionEvent(e: MotionEvent) = tone?.touch(e) { super.dispatchGenericMotionEvent(it) } ?: super.dispatchGenericMotionEvent(e)
+    /** Guia de perspectiva: fica por cima, fora das camadas, e pode prender o traço quando não há régua ligada. */
+    var over: Over? = null; private val guideOrRuler get() = ed.ruler?.takeIf { it.on } ?: over?.snap
 
     init { isFocusable = true; contentDescription = "Tela de pintura" }
     override fun onSizeChanged(w: Int, h: Int, a: Int, b: Int) { if (!fitted && ed.w > 1) fit(false) else if (a > 0) { ox += (w - a) / 2f; oy += (h - b) / 2f; upd() } }
     /** Áreas cobertas pelos painéis: o enquadramento usa só o que está livre. */
     var insL = 0f; var insR = 0f; var insT = 0f; var insB = 0f
-    private val mx0 get() = (insL + width - insR) / 2f; private val my0 get() = (insT + height - insB) / 2f
+    private val mx0 get() = (insL + width - insR - (tone?.padX ?: 0f)) / 2f; private val my0 get() = (insT + height - insB - (tone?.padY ?: 0f)) / 2f
     private var a0 = FloatArray(4); private var a1 = FloatArray(4)
     private val cam = Spring(1f, .36f) { t -> scale = exp(ln(a0[0]) + (ln(a1[0]) - ln(a0[0])) * t); rot = a0[1] + (a1[1] - a0[1]) * t; ox = a0[2] + (a1[2] - a0[2]) * t; oy = a0[3] + (a1[3] - a0[3]) * t; upd() }
     private fun fly(s: Float, r: Float, x: Float, y: Float) { cam.stop(); fling = 0; a0 = floatArrayOf(scale, rot, ox, oy); val rr = if (r - rot > 180) r - 360 else if (r - rot < -180) r + 360 else r; a1 = floatArrayOf(s, rr, x, y); cam.value = 0f; cam.velocity = 0f; cam.to(1f) { rot %= 360f; upd() } }
-    private fun fitScale() = minOf((width - insL - insR) / ed.w, (height - insT - insB) / ed.h).coerceAtLeast(.01f) * .94f
+    private fun fitScale() = minOf((width - insL - insR - (tone?.padX ?: 0f)) / ed.w, (height - insT - insB - (tone?.padY ?: 0f)) / ed.h).coerceAtLeast(.01f) * .94f
     fun fit(animate: Boolean = true) { if (width == 0 || ed.w <= 1) return; if (!fitted || !animate) { fitted = true; rot = 0f; scale = fitScale(); ox = mx0; oy = my0; upd() } else fly(fitScale(), 0f, mx0, my0) }
     fun zoom(k: Float) { val s = ((if (cam.running) a1[0] else scale) * k).coerceIn(.02f, 64f); val q = s / scale; fly(s, if (cam.running) a1[1] else rot, mx0 + (ox - mx0) * q, my0 + (oy - my0) * q) }
     fun actual() = zoom(1f / scale)
+    /** Mostra na área livre este retângulo do desenho, sem mudar o giro. */
+    fun frame(x0: Float, y0: Float, x1: Float, y1: Float) { val b = RectF(x0, y0, x1, y1); val q = Matrix(); q.postTranslate(-ed.w / 2f, -ed.h / 2f); q.postScale(if (mirror) -1f else 1f, 1f); q.postRotate(rot); q.mapRect(b); val s = minOf((width - insL - insR) / b.width(), (height - insT - insB) / b.height()).times(.88f).coerceIn(.02f, 64f); fly(s, rot, mx0 - b.centerX() * s, my0 - b.centerY() * s) }
     fun resetRot() { val r = -rot * PI.toFloat() / 180; val dx = ox - mx0; val dy = oy - my0; fly(scale, 0f, mx0 + dx * cos(r) - dy * sin(r), my0 + dx * sin(r) + dy * cos(r)) }
     fun turnBy(d: Float) { val r = d * PI.toFloat() / 180; val dx = ox - mx0; val dy = oy - my0; fly(scale, rot + d, mx0 + dx * cos(r) - dy * sin(r), my0 + dx * sin(r) + dy * cos(r)) }
     fun flipView() { mirror = !mirror; ox = 2 * mx0 - ox; rot = -rot; upd() }
@@ -38,8 +46,8 @@ class CanvasView(x: Context, private val ed: Ed) : View(x) {
     private val flinger = object : Choreographer.FrameCallback { override fun doFrame(t: Long) { if (fling == 0) return; val dt = if (ft == 0L) .008f else ((t - ft) / 1e9f).coerceAtMost(.05f); ft = t; ox += fvx * dt; oy += fvy * dt; val k = exp(-5.5f * dt); fvx *= k; fvy *= k; upd(); if (hypot(fvx, fvy) < dp(12)) fling = 0 else Choreographer.getInstance().postFrameCallback(this) } }
     private fun upd() { m.reset(); m.postTranslate(-ed.w / 2f, -ed.h / 2f); m.postScale(if (mirror) -scale else scale, scale); m.postRotate(rot); m.postTranslate(ox, oy); m.invert(inv); invalidate(); onView() }
     private val pt = FloatArray(2)
-    private fun doc(x: Float, y: Float): FloatArray { pt[0] = x; pt[1] = y; inv.mapPoints(pt); return pt }
-    private fun scr(x: Float, y: Float): FloatArray { val q = floatArrayOf(x, y); m.mapPoints(q); return q }
+    fun doc(x: Float, y: Float): FloatArray { pt[0] = x; pt[1] = y; inv.mapPoints(pt); return pt }
+    fun scr(x: Float, y: Float): FloatArray { val q = floatArrayOf(x, y); m.mapPoints(q); return q }
     private fun d2(v: Float) = v / scale
 
     /* ---------- desenho ---------- */
@@ -47,24 +55,28 @@ class CanvasView(x: Context, private val ed: Ed) : View(x) {
     override fun onDraw(c: Canvas) {
         c.drawColor(Th.p.mat); val t = ed.tiles; if (t.isEmpty()) return
         if (!fitted) fit(false)
+        val tn = tone; val gv = ed.values; if (tn != null && gv != null) tn.draw(c, t, gv) else { page(c, t, gv); overlay(c) }
+    }
+    /** O papel com o desenho; t = blocos em cores ou em tons, gv = tons do pedaço que está sendo movido. */
+    fun page(c: Canvas, t: Array<Bitmap>, gv: Values?) {
         c.save(); c.concat(m); bp.isFilterBitmap = scale < 3f; val B = 4 * TS
         p.style = Paint.Style.FILL; p.color = 0x33000000; val e = d2(dp(2).toFloat()); c.drawRect(-e, -e, ed.w + e, ed.h + e, p)
         for (i in t.indices) { val x = i % ed.bw * B; val y = i / ed.bw * B; if (!c.quickReject(x.toFloat(), y.toFloat(), (x + B).toFloat(), (y + B).toFloat())) c.drawBitmap(t[i], x.toFloat(), y.toFloat(), bp) }
-        ed.flo?.let { f -> val fp = Paint(Paint.FILTER_BITMAP_FLAG or 1); val ms = ed.mesh; if (ms != null) c.drawBitmapMesh(f.shown(ed.values), ed.meshN - 1, ed.meshN - 1, ms, 0, null, 0, fp) else { bmpM.setPolyToPoly(floatArrayOf(0f, 0f, f.w.toFloat(), 0f, f.w.toFloat(), f.h.toFloat(), 0f, f.h.toFloat()), 0, ed.quad, 0, 4); c.drawBitmap(f.shown(ed.values), bmpM, fp) } }
+        ed.flo?.let { f -> val fp = Paint(Paint.FILTER_BITMAP_FLAG or 1); val ms = ed.mesh; if (ms != null) c.drawBitmapMesh(f.shown(gv), ed.meshN - 1, ed.meshN - 1, ms, 0, null, 0, fp) else { bmpM.setPolyToPoly(floatArrayOf(0f, 0f, f.w.toFloat(), 0f, f.w.toFloat(), f.h.toFloat(), 0f, f.h.toFloat()), 0, ed.quad, 0, 4); c.drawBitmap(f.shown(gv), bmpM, fp) } }
         if (grid > 0) { p.style = Paint.Style.STROKE; p.strokeWidth = d2(1f); p.color = 0x55557C1E; var g = 0f; while (g <= ed.w) { c.drawLine(g, 0f, g, ed.h.toFloat(), p); g += grid }; g = 0f; while (g <= ed.h) { c.drawLine(0f, g, ed.w.toFloat(), g, p); g += grid } }
         if (scale >= 12f) { p.style = Paint.Style.STROKE; p.strokeWidth = d2(1f); p.color = 0x30808080; val a = doc(0f, 0f).clone(); val b = doc(width.toFloat(), height.toFloat()).clone(); val x0 = maxOf(0f, floor(minOf(a[0], b[0]))); val x1 = minOf(ed.w.toFloat(), maxOf(a[0], b[0])); val y0 = maxOf(0f, floor(minOf(a[1], b[1]))); val y1 = minOf(ed.h.toFloat(), maxOf(a[1], b[1])); if (rot == 0f) { var q = x0; while (q <= x1) { c.drawLine(q, y0, q, y1, p); q++ }; q = y0; while (q <= y1) { c.drawLine(x0, q, x1, q, p); q++ } } }
-        c.restore(); overlay(c)
+        c.restore()
     }
     private var ants = 0f
     private fun dash(c: Canvas, path: Path) { p.style = Paint.Style.STROKE; p.strokeWidth = dp(1) * 1.2f; p.pathEffect = null; p.color = -1; c.drawPath(path, p); p.color = 0xff1d2613.toInt(); p.pathEffect = DashPathEffect(floatArrayOf(dp(4).toFloat(), dp(4).toFloat()), ants); c.drawPath(path, p); p.pathEffect = null }
     private fun handle(c: Canvas, x: Float, y: Float, on: Boolean = false) { val q = scr(x, y); p.style = Paint.Style.FILL; p.color = if (on) Th.p.accent else -1; c.drawCircle(q[0], q[1], dp(7).toFloat(), p); p.style = Paint.Style.STROKE; p.strokeWidth = dp(2).toFloat(); p.color = if (on) -1 else Th.p.accent; c.drawCircle(q[0], q[1], dp(7).toFloat(), p) }
     private val sp = Path()
-    private fun overlay(c: Canvas) {
+    fun overlay(c: Canvas) {
         ed.selPath?.let { sp.reset(); it.transform(m, sp); dash(c, sp); ants += .5f; postInvalidateDelayed(90) }
         if (ed.sym.on) { p.style = Paint.Style.STROKE; p.strokeWidth = dp(1).toFloat(); p.color = 0xaad0436b.toInt(); val L = hypot(ed.w.toFloat(), ed.h.toFloat()); val n = if (ed.sym.mirror) ed.sym.n * 2 else ed.sym.n
             for (k in 0 until n) { val a = (ed.sym.angle * PI / 180 + (if (ed.sym.mirror) PI * k / ed.sym.n else 2 * PI * k / n)).toFloat(); val s = scr(ed.sym.cx - (if (ed.sym.mirror) cos(a) * L else 0f), ed.sym.cy - (if (ed.sym.mirror) sin(a) * L else 0f)); val e = scr(ed.sym.cx + cos(a) * L, ed.sym.cy + sin(a) * L); c.drawLine(s[0], s[1], e[0], e[1], p) }
             handle(c, ed.sym.cx, ed.sym.cy, drag == 90) }
-        ed.ruler?.let { r -> if (r.on || ed.tool.id == "ruler") drawRuler(c, r) }
+        over?.draw(c, m, scale); ed.ruler?.let { r -> if (r.on || ed.tool.id == "ruler") drawRuler(c, r) }
         ed.flo?.let { if (ed.mesh != null) { val ms = ed.mesh!!; p.style = Paint.Style.STROKE; p.strokeWidth = dp(1).toFloat(); p.color = Th.p.accent; val n = ed.meshN; for (j in 0 until n) for (i in 0 until n) { val a = scr(ms[(j * n + i) * 2], ms[(j * n + i) * 2 + 1]); if (i < n - 1) { val b = scr(ms[(j * n + i + 1) * 2], ms[(j * n + i + 1) * 2 + 1]); c.drawLine(a[0], a[1], b[0], b[1], p) }; if (j < n - 1) { val b = scr(ms[((j + 1) * n + i) * 2], ms[((j + 1) * n + i) * 2 + 1]); c.drawLine(a[0], a[1], b[0], b[1], p) } }; for (i in 0 until n * n) handle(c, ms[i * 2], ms[i * 2 + 1], drag == i) }
             else { val q = ed.quad; sp.reset(); for (i in 0..3) { val a = scr(q[i * 2], q[i * 2 + 1]); if (i == 0) sp.moveTo(a[0], a[1]) else sp.lineTo(a[0], a[1]) }; sp.close(); dash(c, sp); if (ed.tool.id == "move" && ed.subOf() > 0) { for (i in 0..3) handle(c, q[i * 2], q[i * 2 + 1], drag == i); if (ed.subOf() == 1) { for (i in 0..3) { val j = (i + 1) % 4; handle(c, (q[i * 2] + q[j * 2]) / 2, (q[i * 2 + 1] + q[j * 2 + 1]) / 2, drag == 4 + i) }; val h = rotH(); handle(c, h[0], h[1], drag == 8) } } } }
         crop?.let { r -> val a = Path(); a.addRect(0f, 0f, width.toFloat(), height.toFloat(), Path.Direction.CW); val b = Path(); b.addRect(minOf(r[0], r[2]), minOf(r[1], r[3]), maxOf(r[0], r[2]), maxOf(r[1], r[3]), Path.Direction.CCW); b.transform(m); a.addPath(b); a.fillType = Path.FillType.EVEN_ODD; p.style = Paint.Style.FILL; p.color = 0x88000000.toInt(); c.drawPath(a, p); dash(c, b); p.strokeWidth = dp(1).toFloat(); p.color = 0x88ffffff.toInt(); for (k in 1..2) { val x = r[0] + (r[2] - r[0]) * k / 3; var s = scr(x, r[1]); var e = scr(x, r[3]); c.drawLine(s[0], s[1], e[0], e[1], p); val y = r[1] + (r[3] - r[1]) * k / 3; s = scr(r[0], y); e = scr(r[2], y); c.drawLine(s[0], s[1], e[0], e[1], p) }; for (i in 0..7) { val h = cropH(r, i); handle(c, h[0], h[1], drag == i) } }
@@ -112,7 +124,7 @@ class CanvasView(x: Context, private val ed: Ed) : View(x) {
         vt?.recycle(); vt = null; nav = false; picking = false; sizing = false; drag = -1; if (polyPts.isEmpty()) shape = FloatArray(0); invalidate()
     }
 
-    fun cursor() = if (hx == 0f && hy == 0f) floatArrayOf(mx0, my0) else floatArrayOf(hx, hy)
+    fun cursor() = if (hx == 0f && hy == 0f) floatArrayOf(mx0, my0) else floatArrayOf(hx + (tone?.shift?.x ?: 0f), hy + (tone?.shift?.y ?: 0f))
     /** Ação em curso: apertar um botão agora só vale ao terminar o traço. */
     val busy get() = drawing || drag != -1 || picking || sizing || shape.isNotEmpty() && polyPts.isEmpty()
     private var sizing = false; private var size0 = 0f; private var sizeX = 0f; private var sizeY = 0f; var onSize: () -> Unit = {}
@@ -130,7 +142,7 @@ class CanvasView(x: Context, private val ed: Ed) : View(x) {
     /** Desenho travado: na pausa entre poses e enquanto se observa a referência. O traço em andamento termina onde está. */
     var locked = false; private set
     fun lock(on: Boolean) { if (on && !locked) { removeCallbacks(longPress); if (drawing) { drawing = false; ed.end() }; abandon(SystemClock.uptimeMillis()); pid = -1 }; locked = on }
-    override fun onTouchEvent(e: MotionEvent): Boolean { if (locked) return true
+    override fun onTouchEvent(e: MotionEvent): Boolean { if (locked) return true; if (over?.touch(e, inv, scale, !isPen(e, 0) && ed.palmGuard && (wide(e, 0) || guard.near(e.eventTime))) == true) return true
         val pen = isPen(e, e.actionIndex); val a = e.actionMasked
         if (a != MotionEvent.ACTION_DOWN) { if (e.deviceId != devId) return true }       // resto de um gesto que a caneta já substituiu
         else { if (!pen && pid >= 0 && !finger1 && e.deviceId != devId) return true; if (pid >= 0 || nav || picking) abandon(e.eventTime) }     // com a caneta riscando, a mão não interrompe
@@ -199,7 +211,7 @@ class CanvasView(x: Context, private val ed: Ed) : View(x) {
         val d = doc(e.getX(i), e.getY(i)); val x = d[0]; val y = d[1]; sx = x; sy = y; lx = x; ly = y; drag = -1
         if (ed.sym.on && near(x, y, ed.sym.cx, ed.sym.cy) && (ed.tool.id == "ruler" || ed.tool.id == "hand")) { drag = 90; return }
         if (ed.tool.brush) {
-            val pen = isPen(e, i); val mouse = e.getToolType(i) == MotionEvent.TOOL_TYPE_MOUSE; val r = ed.ruler; if (r != null && r.on) r.begin(x, y)
+            val pen = isPen(e, i); val mouse = e.getToolType(i) == MotionEvent.TOOL_TYPE_MOUSE; val r = guideOrRuler; if (r != null && r.on) r.begin(x, y)
             val p0 = e.getPressure(i); val tl = e.getAxisValue(MotionEvent.AXIS_TILT, i); val o = e.getOrientation(i); steady.level = ed.steady; steady.start(e.getX(i) * mm, e.getY(i) * mm, p0, tl, o, e.eventTime); keep(e.getX(i), e.getY(i), p0, tl, o, e.eventTime)
             val pr = press(p0, pen, mouse); onPressure(p0 / devMax, pr); drawing = true; ed.begin(x, y, pr, tl, erase, penDir(o), e.eventTime); Choreographer.getInstance().postFrameCallback(ticker); return
         }
@@ -224,7 +236,7 @@ class CanvasView(x: Context, private val ed: Ed) : View(x) {
 
     private fun keep(x: Float, y: Float, p: Float, t: Float, o: Float, tm: Long) { raw[0] = x; raw[1] = y; raw[2] = p; raw[3] = t; raw[4] = o; rawT = tm }
     /** Leva uma amostra (em pontos da tela) ao pincel, passando pela régua. */
-    private fun paint(x: Float, y: Float, p: Float, t: Float, o: Float, tm: Long, pen: Boolean, mouse: Boolean) { val r = ed.ruler; val d = doc(x, y); var a = d[0]; var b = d[1]; if (r != null && r.on) { val q = r.snap(a, b) ?: return; a = q[0]; b = q[1] }; ed.move(a, b, press(p, pen, mouse), t, penDir(o), tm) }
+    private fun paint(x: Float, y: Float, p: Float, t: Float, o: Float, tm: Long, pen: Boolean, mouse: Boolean) { val r = guideOrRuler; val d = doc(x, y); var a = d[0]; var b = d[1]; if (r != null && r.on) { val q = r.snap(a, b) ?: return; a = q[0]; b = q[1] }; ed.move(a, b, press(p, pen, mouse), t, penDir(o), tm) }
     private fun drag(e: MotionEvent, i: Int) {
         if (drawing) {
             // todas as amostras intermediárias da caneta, na ordem, com a pressão de cada uma

@@ -12,6 +12,8 @@
         <activity android:name="app.nanquim.ui.EditorActivity" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|uiMode" android:windowSoftInputMode="adjustNothing"/>
         <activity android:name="app.nanquim.ui.PosesActivity" android:exported="false" android:configChanges="keyboard|keyboardHidden|navigation"/>
         <activity android:name="app.nanquim.ui.ModelActivity" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density"/>
+        <activity android:name="app.nanquim.ui.ArtActivity" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density"/>
+        <activity android:name="app.nanquim.ui.PerspectiveActivity" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density"/>
         <activity android:name="app.nanquim.ui.CompareActivity" android:exported="false" android:configChanges="keyboard|keyboardHidden|navigation"/>
         <activity android:name="app.nanquim.ui.StudyActivity" android:exported="false" android:configChanges="keyboard|keyboardHidden|navigation"/>
         <receiver android:name="app.nanquim.ui.UpdateReceiver" android:exported="false"/>

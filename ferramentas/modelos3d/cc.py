@@ -4,7 +4,7 @@ from blend import Blend
 ID=lambda b:b.structs[b.sidx['Object']][1]['id'][4]+b.structs[b.sidx['ID']][1]['name'][4]
 def load(b,name):
     for o in b.of('OB'):
-        if b.d[o[5]+ID(b):][:66].split(b'\0')[0].decode()==name: break
+        if b.d[o[5]+ID(b):o[5]+ID(b)+66].split(b'\0')[0].decode()==name: break
     else: raise KeyError(name)
     m=b.by[b.get('Object',o[5],'data')]; loc=np.array(b.get('Object',o[5],'loc')); nl=b.tlen[b.types.index('CustomDataLayer')]
     def layer(cd,want,typ=None):

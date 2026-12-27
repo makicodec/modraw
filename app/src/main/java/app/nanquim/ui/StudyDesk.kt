@@ -41,12 +41,16 @@ class StudyDesk(private val a: EditorActivity, private val ed: Ed, private val c
     var clock: Clock? = null; private set; private var work = Clock(longArrayOf(0)); private val past = st?.ms ?: 0L; private var asleep = false; private var visible = true; private var last = 0L
     private var root: FrameLayout? = null; private var pill: LinearLayout? = null; private var tTime: TextView? = null; private var tBlock: TextView? = null; private var bPause: IconBtn? = null
     var chime: (Clock.Ev) -> Unit = { Chime.play(it) }
+    /** Tela dividida em tons e guia de luz (ToneSplit.kt). */
+    val tone = ToneSplit(a, ed, cv, this)
     private val refFile = st?.ref ?: File(root(a), "atual.jpg"); private val now get() = SystemClock.elapsedRealtime(); private fun dp(v: Int) = a.dp(v)
     init { val p = ed.prefs; ref.dock = p.getBoolean("refDock", true); ref.frac = p.getFloat("refFrac", .4f)
         if (st != null) { ref.name = st.refName; ref.open = refFile.exists() && !blind } else if (p.getString("refFor", null) == ed.file.path) { ref.name = p.getString("refName", "")!!; ref.open = p.getBoolean("refOpen", false) && refFile.exists() } }
 
+    /** Guia de perspectiva sobre o desenho. */
+    val guide = GuideDesk(a, ed, cv)
     /** O desenho terminou de abrir. */
-    fun ready() { val mine = st != null || ed.prefs.getString("refFor", null) == ed.file.path; if (mine && refFile.exists() && !blind) ed.work(false, { Refs.load(refFile) }) { b -> ref.bmp = b; if (b == null) ref.open = false; panel?.sync(); grayRef() }
+    fun ready() { guide.ready(); val mine = st != null || ed.prefs.getString("refFor", null) == ed.file.path; if (mine && refFile.exists() && !blind) ed.work(false, { Refs.load(refFile) }) { b -> ref.bmp = b; if (b == null) ref.open = false; panel?.sync(); grayRef() }
         if (st?.kind == Ex.VALORES && st.open) setValues(true)
         if (blind) { val left = st!!.more["falta"]?.toLongOrNull() ?: 0; if (left > 0) return look(left); clock = Clock(longArrayOf(0)); if (visible) run() else asleep = true; views(); a.insets(); return }
         if (run != null) { clock = Clock(longArrayOf(maxOf(500L, (st!!.more["tempo"]?.toLongOrNull() ?: 60_000) - past))); PoseRun.ahead(a, root(a), run, st.pose + 1); if (visible) run() else asleep = true; views(); a.insets(); return }
@@ -69,7 +73,7 @@ class StudyDesk(private val a: EditorActivity, private val ed: Ed, private val c
     fun start() { visible = true; look?.visibility = View.VISIBLE; if (go) { go = false; go() }; if (asleep) { asleep = false; run() } }
 
     /* ---------- telas ---------- */
-    fun attach(r: FrameLayout) { root = r; views() }
+    fun attach(r: FrameLayout) { root = r; views(); tone.attach(r); guide.attach(r) }
     private fun views() { val r = root ?: return; panel?.let { r.removeView(it) }; panel = null; pill?.let { it.removeCallbacks(tick); r.removeView(it) }; pill = null; val at = r.indexOfChild(cv) + 1
         look?.let { (it.parent as? ViewGroup)?.removeView(it); r.addView(it, at, FrameLayout.LayoutParams(MP, MP)) }
         if (ref.open) { panel = RefPanel(a, ref, { cv.busy }, { pick() }, { k -> if (k == RefPanel.REDO) views(); a.insets(); if (k != RefPanel.MOVE) savePrefs(); if (k == RefPanel.REDO || k == RefPanel.DONE && ref.dock) cv.fit() }, { close() }).also { r.addView(it, at, FrameLayout.LayoutParams(1, 1)) } }
@@ -87,12 +91,13 @@ class StudyDesk(private val a: EditorActivity, private val ed: Ed, private val c
                 if (run != null) addView(a.btn("Encerrar sessão") { endRun() }.apply { minHeight = dp(36) }, lp(WC, WC, 0f, dp(4))) else addView(a.btn("Terminei", true) { finish() }.apply { minHeight = dp(36) }, lp(WC, WC, 0f, dp(4))); if (st == null) addView(a.icon("close", "Fechar cronômetro", false, 40) { clock = null; views() }) }
             r.addView(pill, at + (if (panel != null) 1 else 0) + if (look != null) 1 else 0, FrameLayout.LayoutParams(WC, dp(48), Gravity.TOP or Gravity.START)); show(); if (!c.paused && !c.over) pill!!.post(tick) } }
     /** Reserva o espaço da referência presa e posiciona as janelas. Chamado pelo editor depois de calcular os painéis dele. */
-    fun place(top: Int) { val m = a.resources.displayMetrics; val sw = m.widthPixels.toFloat(); val sh = (root?.height ?: 0).let { if (it > 0) it.toFloat() else m.heightPixels.toFloat() }; val g = dp(8)
+    fun place(top: Int) { placeAll(top); guide.place() }
+    private fun placeAll(top: Int) { val m = a.resources.displayMetrics; val sw = m.widthPixels.toFloat(); val sh = (root?.height ?: 0).let { if (it > 0) it.toFloat() else m.heightPixels.toFloat() }; val g = dp(8)
         panel?.let { p -> val q = p.layoutParams as FrameLayout.LayoutParams; if (ref.dock) { if (sw > sh) { val w = (sw * ref.frac).coerceIn(dp(200).toFloat(), maxOf(dp(200).toFloat(), sw - cv.insL - cv.insR - dp(200))); q.width = w.toInt(); q.height = MP; q.gravity = Gravity.END; q.setMargins(0, top, cv.insR.toInt(), 0); cv.insR += q.width }
             else { q.width = MP; q.height = (sh * ref.frac).coerceIn(dp(160).toFloat(), maxOf(dp(160).toFloat(), sh - top - dp(200))).toInt(); q.gravity = Gravity.TOP; q.setMargins(cv.insL.toInt(), top, cv.insR.toInt(), 0); cv.insT += q.height } }
             else { val d = m.density; ref.w = minOf(ref.w, (sw - cv.insL) / d - 16); ref.h = minOf(ref.h, (sh - top) / d - 16); q.width = (ref.w * d).toInt(); q.height = (ref.h * d).toInt(); val x0 = cv.insL / d + 4; val y0 = top / d + 4; if (ref.x < 0) ref.x = (sw - cv.insR) / d - ref.w - 8; ref.x = ref.x.coerceIn(x0, maxOf(x0, sw / d - ref.w - 4)); ref.y = ref.y.coerceIn(y0, maxOf(y0, sh / d - ref.h - 4)); q.gravity = Gravity.TOP or Gravity.START; q.setMargins((ref.x * d).toInt(), (ref.y * d).toInt(), 0, 0) }; p.layoutParams = q }
         look?.let { v -> val q = v.layoutParams as FrameLayout.LayoutParams; q.setMargins(cv.insL.toInt(), cv.insT.toInt(), cv.insR.toInt(), 0); v.layoutParams = q }
-        pill?.let { v -> val q = v.layoutParams as FrameLayout.LayoutParams; q.setMargins(cv.insL.toInt() + g, cv.insT.toInt() + g, g, 0); v.layoutParams = q } }
+        pill?.let { v -> val q = v.layoutParams as FrameLayout.LayoutParams; q.setMargins(cv.insL.toInt() + g, cv.insT.toInt() + g, g, 0); v.layoutParams = q }; tone.place() }
 
     /* ---------- referência ---------- */
     fun pick() = if (blind) a.hint(BLIND) else a.pickImage { u -> open(u) }
@@ -128,10 +133,10 @@ class StudyDesk(private val a: EditorActivity, private val ed: Ed, private val c
     var onValues: () -> Unit = {}; private var gseq = 0
     private fun cuts(n: Int) = ed.prefs.getString("valCuts$n", null)?.split(',')?.mapNotNull { it.toIntOrNull() }?.toIntArray()?.takeIf { it.size == n - 1 } ?: Values.even(n)
     private fun chosen(): Values { val n = ed.prefs.getInt("valTones", 0); return if (n < 3) Values() else Values(n, cuts(n)) }
-    fun setValues(on: Boolean) { ed.view(if (on) chosen() else null); grayRef(); onValues() }
-    fun toggleValues() { setValues(ed.values == null); a.hint(if (ed.values != null) "Vendo em cinza. As cores do desenho continuam guardadas" else "Vendo em cores") }
+    fun setValues(on: Boolean) { tone.arm(on); ed.view(if (on) chosen() else null); grayRef(); onValues() }
+    fun toggleValues() { setValues(ed.values == null); a.hint(tone.said() ?: if (ed.values != null) "Vendo em cinza. As cores do desenho continuam guardadas" else "Vendo em cores") }
     /** A referência em cinza é calculada fora da tela principal; pedidos antigos são descartados. */
-    private fun grayRef() { val v = ed.values?.takeIf { ed.prefs.getBoolean("valRef", true) }; val b = ref.bmp; val k = ++gseq; if (v == null || b == null) { ref.gray = null; panel?.view?.invalidate(); return }; ed.work(false, { if (k == gseq) tint(b, v) else null }) { g -> if (g != null && k == gseq) { ref.gray = g; panel?.view?.invalidate() } } }
+    private fun grayRef() { tone.look(); val v = ed.values?.takeIf { ed.prefs.getBoolean("valRef", true) }; val b = ref.bmp; val k = ++gseq; if (v == null || b == null) { ref.gray = null; panel?.view?.invalidate(); return }; ed.work(false, { if (k == gseq) tint(b, v) else null }) { g -> if (g != null && k == gseq) { ref.gray = g; panel?.view?.invalidate() } } }
     fun valuesDialog() { if (ed.values == null) setValues(true); val p = ed.prefs
         a.sheet("Checagem de valores", dim = false) { d -> d.window?.setGravity(Gravity.BOTTOM or Gravity.END); val box = context.col(); val bar = ToneBar(context)
             fun redo() { setValues(true); bar.v = ed.values }
@@ -140,7 +145,7 @@ class StudyDesk(private val a: EditorActivity, private val ed: Ed, private val c
                 for (i in c.indices) box.addView(Fill(context, "Limite entre ${names[i]} e ${names[i + 1]}", 1f, 99f, c[i].toFloat()) { save(i, it.roundToInt()) }.also { fs.add(it) })
                 box.addView(context.btn("Limites iguais") { p.edit().remove("valCuts$n").apply(); limits(); redo() }, lp(WC, WC).apply { setMargins(dp(8), dp(4), 0, dp(4)) }) }
             addView(context.toggle("Ver em cinza", true) { setValues(it); if (!it) d.dismiss() }); addView(bar, lp(MP, dp(44)).apply { setMargins(dp(8), dp(2), dp(8), dp(6)) })
-            addView(context.choice("Tons", listOf("Todos os cinzas", "3 tons", "4 tons", "5 tons"), maxOf(0, p.getInt("valTones", 0) - 2)) { p.edit().putInt("valTones", if (it == 0) 0 else it + 2).apply(); limits(); redo() }); addView(box)
+            addView(context.choice("Tons", listOf("Todos os cinzas", "3 tons", "4 tons", "5 tons"), maxOf(0, p.getInt("valTones", 0) - 2)) { p.edit().putInt("valTones", if (it == 0) 0 else it + 2).apply(); limits(); redo() }); addView(box); tone.form(this, d) { redo() }
             addView(context.toggle("Aplicar também à referência", p.getBoolean("valRef", true)) { p.edit().putBoolean("valRef", it).apply(); grayRef() }); limits(); bar.v = ed.values } }
 
     /* ---------- registro ---------- */
@@ -153,6 +158,7 @@ class StudyDesk(private val a: EditorActivity, private val ed: Ed, private val c
     fun menu(): List<Triple<String, String?, () -> Unit>> = listOf(
         Triple("Painel de referência", if (ref.open) "Aberto" else if (ref.bmp != null) ref.name else "Uma imagem ao lado do desenho") { showRef(!ref.open) }, Triple("Abrir imagem de referência…", "Do aparelho") { pick() },
         Triple("Modelo 3D…", "Cabeça, mão e corpo com luz, para usar como referência") { if (blind) a.hint(BLIND) else a.openModel() },
+        Triple("Guia de perspectiva…", guide.state) { guide.dialog() },
         Triple("Cronômetro…", if (clock != null) "Em uso" else "Tempo livre ou por blocos") { if (run != null || blind) return@Triple a.hint("O tempo já está contando neste exercício"); val p = Plan(); a.sheet("Cronômetro") { d -> planForm(p); addView(a.row { gravity = Gravity.END; setPadding(0, dp(4), dp(8), 0); addView(a.btn("Começar", true) { d.dismiss(); begin(p.blocks()); a.insets() }, lp(WC, WC, 0f, dp(4))) }, lp(MP, WC)) }; Unit },
         Triple("Checagem de valores…", if (ed.values != null) "Ligada" else "Luz e sombra em cinza. Tecla V") { valuesDialog() }, Triple("Terminar e guardar estudo", "Vai para o histórico, com o tempo e a referência") { finish() }, Triple("Exercícios e histórico", "Salva o desenho e abre a tela Estudo") { a.toStudies() })
 }

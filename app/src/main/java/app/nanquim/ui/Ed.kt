@@ -176,19 +176,22 @@ class Ed(val x: Context, val file: File, var title: String) {
         }
         compose(IRect(0, 0, w, h)); selOutline(); model()
     }
-    fun compose(r: IRect) {
-        if (r.empty) return
+    /** Blocos em tons da tela dividida e miniatura do guia de luz. */
+    val twin = Twin()
+    fun compose(r0: IRect) {
+        if (r0.empty) return; val r = twin.open(tiles, w, h, values, r0); val two = twin.gray; val mini = twin.mini
         val x0 = r.x0 / TS; val y0 = r.y0 / TS; val nx = (r.x1 - 1) / TS - x0 + 1; val ny = (r.y1 - 1) / TS - y0 + 1; val tl = tiles; val stride = bw; val vl = values
         Par.each(nx * ny) { i ->
-            val tx = x0 + i % nx; val ty = y0 + i / nx; val p = doc.renderTile(tx, ty); val cw = minOf(TS, w - tx * TS); val ch = minOf(TS, h - ty * TS)
+            val tx = x0 + i % nx; val ty = y0 + i / nx; val p = doc.renderTile(tx, ty); val cw = minOf(TS, w - tx * TS); val ch = minOf(TS, h - ty * TS); mini?.put(p, tx, ty)
             if (doc.paper == 0) for (y in 0 until ch) for (x in 0 until cw) { val k = y * TS + x; val c = p[k]; if (c ushr 24 != 255) p[k] = over(if ((x / 16 + y / 16) % 2 == 0) 0xffffffff.toInt() else 0xffd9ddd2.toInt(), c) }
-            vl?.apply(p)
-            val bi = ty / 4 * stride + tx / 4; tl[bi].setPixels(p, 0, TS, tx % 4 * TS, ty % 4 * TS, cw, ch)
+            val bi = ty / 4 * stride + tx / 4; fun put(tl: Array<Bitmap>) {
+            tl[bi].setPixels(p, 0, TS, tx % 4 * TS, ty % 4 * TS, cw, ch)
             // a borda repetida no vizinho de cima e da esquerda evita emendas visíveis
             val lx = tx % 4 == 0 && tx > 0; val ly = ty % 4 == 0 && ty > 0
-            if (lx) tl[bi - 1].setPixels(p, 0, TS, 4 * TS, ty % 4 * TS, minOf(LAP, cw), ch); if (ly) tl[bi - stride].setPixels(p, 0, TS, tx % 4 * TS, 4 * TS, cw, minOf(LAP, ch)); if (lx && ly) tl[bi - stride - 1].setPixels(p, 0, TS, 4 * TS, 4 * TS, minOf(LAP, cw), minOf(LAP, ch))
+            if (lx) tl[bi - 1].setPixels(p, 0, TS, 4 * TS, ty % 4 * TS, minOf(LAP, cw), ch); if (ly) tl[bi - stride].setPixels(p, 0, TS, tx % 4 * TS, 4 * TS, cw, minOf(LAP, ch)); if (lx && ly) tl[bi - stride - 1].setPixels(p, 0, TS, 4 * TS, 4 * TS, minOf(LAP, cw), minOf(LAP, ch)) }
+            if (two != null) put(tl); vl?.apply(p); put(two ?: tl)
         }
-        ui.post { onFrame() }
+        twin.close(); ui.post { onFrame() }
     }
     private fun selOutline() {
         val s = doc.sel; val p: android.graphics.Path?

@@ -47,7 +47,8 @@ class StudyActivity : StudyPage() {
     private class Card(val ex: Ex, val icon: String, val text: String, val ready: Boolean)
     private val cards = listOf(
         Card(Ex.LIVRE, "pencil", "Referência ao lado, cronômetro e registro.", true), Card(Ex.COMPARAR, "onion", "Mede proporção e ângulo depois que você termina.", true), Card(Ex.VALORES, "tone", "Luz e sombra em cinza, sem a cor.", true),
-        Card(Ex.POSES, "clock", "Várias poses com tempo contado.", true), Card(Ex.MEMORIA, "eyeoff", "Observe, esconda a imagem e desenhe.", true), Card(Ex.MODELO, "cube", "Cabeça, mão e corpo com luz ajustável.", true))
+        Card(Ex.POSES, "clock", "Várias poses com tempo contado.", true), Card(Ex.MEMORIA, "eyeoff", "Observe, esconda a imagem e desenhe.", true), Card(Ex.MODELO, "cube", "Cabeça, mão e corpo com luz ajustável.", true),
+        Card(Ex.PERSPECTIVA, "persp", "Lições, figuras que se mexem e exercícios.", true))
 
     override fun onCreate(b: Bundle?) { super.onCreate(b); val id = intent.getStringExtra("show"); if (b == null && id != null && intent.getBooleanExtra("compare", false)) compare(id) }
     private fun compare(id: String) = startActivity(Intent(this, CompareActivity::class.java).putExtra("study", id))
@@ -70,7 +71,7 @@ class StudyActivity : StudyPage() {
     }
 
     /* ---------- estudo livre ---------- */
-    private fun start(k: Ex) { when (k) { Ex.POSES -> startActivity(Intent(this, PosesActivity::class.java)); Ex.MODELO -> startActivityForResult(Intent(this, ModelActivity::class.java), ModelActivity.ASK); else -> form(k) } }
+    private fun start(k: Ex) { when (k) { Ex.POSES -> startActivity(Intent(this, PosesActivity::class.java)); Ex.MODELO -> startActivityForResult(Intent(this, ModelActivity::class.java), ModelActivity.ASK); Ex.PERSPECTIVA -> startActivity(Intent(this, PerspectiveActivity::class.java)); else -> form(k) } }
     /** O modelo 3D devolveu uma imagem: ela já entra como referência do estudo novo. */
     override fun onActivityResult(q: Int, r: Int, i: Intent?) { if (q != ModelActivity.ASK) return super.onActivityResult(q, r, i); val f = i?.getStringExtra(ModelActivity.FILE); if (r == RESULT_OK && f != null) form(Ex.MODELO, File(f), i.getStringExtra(ModelActivity.NAME) ?: "Modelo 3D") }
     private fun form(kind: Ex, pre: File? = null, preName: String = "") = sheet(kind.label) { d -> val tmp = File(cacheDir, "referencia.jpg").also { it.delete() }; var name = ""; val p = Plan(); var size = 0; val m = resources.displayMetrics; val big = maxOf(m.widthPixels, m.heightPixels); val small = minOf(m.widthPixels, m.heightPixels)
@@ -103,7 +104,7 @@ class StudyActivity : StudyPage() {
             if (s.open) addView(btn("Continuar desenho", true) { draw(s, null); finish() })
             if (!s.open && two && s.final.exists()) addView(btn("Comparar com a referência", true) { compare(s.dir.name) })
             if (s.kind == Ex.MEMORIA && !s.open && !hidden && s.ref.exists()) addView(btn("Tentar de novo") { again(s) })
-            if (s.art.exists()) addView(btn("Copiar para a galeria") { try { val n = File(File(filesDir, "projetos").apply { mkdirs() }, "${System.currentTimeMillis()}").path; s.art.copyTo(File("$n.nqm")); if (s.thumb.exists()) s.thumb.copyTo(File("$n.png")); File("$n.txt").writeText(s.title); toast("Copiado para a galeria") } catch (e: java.io.IOException) { toast("Não consegui copiar. Confira o espaço livre no aparelho.") } })
+            if (s.art.exists()) addView(btn("Copiar para a galeria") { try { val n = File(File(filesDir, "projetos").apply { mkdirs() }, "${System.currentTimeMillis()}").path; s.art.copyTo(File("$n.nqm")); if (s.thumb.exists()) s.thumb.copyTo(File("$n.png")); File(s.dir, "desenho.luz").let { if (it.exists()) it.copyTo(File("$n.luz")) }; File("$n.txt").writeText(s.title); toast("Copiado para a galeria") } catch (e: java.io.IOException) { toast("Não consegui copiar. Confira o espaço livre no aparelho.") } })
             addView(btn("Excluir") { confirm("Excluir estudo", "“${s.title}”, com o desenho e a cópia da referência, será apagado de vez. A imagem original no aparelho continua.", "Excluir") { if (!s.delete()) toast("Não consegui apagar tudo. Tente de novo."); finish() } }) }, lp(MP, WC))
         addView(col { setPadding(dp(2), dp(14), 0, dp(10)); fun f(k: String, v: String) = addView(row { setPadding(0, dp(3), 0, dp(3)); addView(label(k, 14f, Th.p.muted), lp(dp(110), WC)); addView(label(v, 14f), lp(0, WC, 1f)) })
             f("Exercício", s.kind.label + if (s.open) " (em andamento)" else ""); f("Duração", Studies.dur(s.ms)); f("Data", day.format(Date(s.at))); f("Referência", if (two) s.refName.ifBlank { "Imagem sem nome" } else if (hidden) "Escondida" else "Nenhuma"); if (s.kind == Ex.MEMORIA) { f("Observação", Studies.dur(s.more["ver"]?.toLongOrNull() ?: 0)); f("Dicas usadas", "${s.more["dicas"] ?: 0} de ${StudyDesk.HINTS}") } })

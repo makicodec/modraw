@@ -1,13 +1,21 @@
-Superfície e planos (cabeça, mão e corpo)
+Corpo que se mexe (tipos de corpo, superfície e planos)
+MakeHuman, de Data Collection AB, Joel Palmius e Jonas Hauquier. Domínio público, CC0 1.0.
+github.com/makehumancommunity/makehuman
+
+Superfície e planos (cabeça, mão e escultura)
 Human Base Meshes v1.4.1, Blender Studio e comunidade Blender. Domínio público, CC0 1.0.
 blender.org/download/demo-files
 
-Músculos (cabeça, mão e corpo)
+Músculos (todos os modelos)
 Écorché, de Charleeh, com licença CC BY-SA 4.0. Feito a partir de BodyParts3D, © The Database Center for Life Science, CC BY 4.0, e de Z-Anatomy, de Gauthier Kervyn, CC BY-SA 4.0.
 github.com/Charleeh/ecorche
 dbarchive.biosciencedbc.jp/en/bodyparts3d
 z-anatomy.com
 
+Cabelos
+30 penteados usam a forma ou as medidas do OverScore Proxy 1.5, de OverScore Media. Domínio público, CC0 1.0. As mechas e mais 19 penteados foram feitos para o Modraw.
+opengameart.org/content/overscore-proxy-modular-low-poly-female-character-creation-set
+
 O que foi mudado no Modraw
-Os modelos foram reduzidos, cortados e convertidos para o formato do app. Os arquivos de músculos do Modraw seguem a mesma licença, CC BY-SA 4.0.
+Os modelos foram reduzidos, cortados e convertidos para o formato do app. Os músculos do corpo que se mexe foram ajustados ao esqueleto do MakeHuman. Os arquivos de músculos do Modraw seguem a mesma licença, CC BY-SA 4.0.
 creativecommons.org/licenses/by-sa/4.0
