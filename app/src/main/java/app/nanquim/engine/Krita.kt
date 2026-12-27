@@ -111,12 +111,16 @@ class KPreset(val name: String, val m: Map<String, String>) {
     /** Mistura de tinta: quantidade, densidade e arraste. */
     val mix = m["mix"]?.split(',')?.map { it.toFloat() }; val ma = m["O.MA"]?.let { KOpt(it) }; val md = m["O.MD"]?.let { KOpt(it) }; val js = m["js"]?.split(',')?.map { it.toFloat() }
     /** Papel do Clip Studio, que pode girar: quanto da tinta passa no ponto. */
-    fun paper(x: Int, y: Int, a: Float, st: Float): Float { val t = tex!!; val u: Int; val v: Int; if (ta == 0f) { u = x; v = y } else { u = floor(x * tc - y * ts).toInt(); v = floor(x * ts + y * tc).toInt() }
+    fun paper(x: Int, y: Int, a: Float, st: Float, k: Float = 1f): Float { val t = tex!!; if (k > 1f) { val e = (x + .5f) / k; val f = (y + .5f) / k; val g = if (ta == 0f) t.at(e, f) else t.at(e * tc - f * ts, e * ts + f * tc); return if (t.mode == 1) maxOf(0f, a - g * st) else a * (1 - st * (1 - g)) }
+         val u: Int; val v: Int; if (ta == 0f) { u = x; v = y } else { u = floor(x * tc - y * ts).toInt(); v = floor(x * ts + y * tc).toInt() }
         val g = t.a[Math.floorMod(v, t.h) * t.w + Math.floorMod(u, t.w)]; return if (t.mode == 1) maxOf(0f, a - g * st) else a * (1 - st * (1 - g)) }
 }
 
 /** Textura já escalada e com brilho, contraste e corte aplicados. */
-class KTex(val w: Int, val h: Int, val a: FloatArray, val mode: Int, val ox: Int, val oy: Int, val rx: Int, val ry: Int)
+class KTex(val w: Int, val h: Int, val a: FloatArray, val mode: Int, val ox: Int, val oy: Int, val rx: Int, val ry: Int) {
+    /** Valor entre pontos da textura, para o grão não virar quadradinhos nos desenhos de qualidade alta. */
+    fun at(x: Float, y: Float): Float { val u = x - .5f; val v = y - .5f; val ui = floor(u).toInt(); val vi = floor(v).toInt(); val fu = u - ui; val fv = v - vi; val i = Math.floorMod(ui, w); val j = if (i + 1 < w) i + 1 else 0; val r = Math.floorMod(vi, h); val p = r * w; val q = (if (r + 1 < h) r + 1 else 0) * w; return (a[p + i] * (1 - fu) + a[p + j] * fu) * (1 - fv) + (a[q + i] * (1 - fu) + a[q + j] * fu) * fv }
+}
 
 object Kr {
     /** Pasta dos pincéis importados pelo usuário. */
@@ -195,7 +199,8 @@ shift(color0, j[0] * q(), j[1] * q(), j[2] * q(), j[3] * rnd.nextFloat()) } ?: c
             f(q); s.lx = n.x; s.ly = n.y; s.la = q.ang; s.seq++; a.set(n) }
     }
 
-    private fun autoSp(v: Float, k: Float) = k * (if (v < 1) v else sqrt(v))
+    private val fn = b.fine
+    private fun autoSp(v0: Float, k: Float): Float { val v = v0 / fn; return k * fn * (if (v < 1) v else sqrt(v)) }
     private fun spacing(s: KStep, k: KBrush, sc: Float, rot: Float, f: KInfo) { val e = (k.space?.size(f, rnd, sr[6]) ?: 1f) * (if (k === p.main) spk else 1f); val dw = k.bw * sc; val dh = k.bh * sc
         fun g(v: Float) = e * (if (k.asp > 0) autoSp(v, k.asp) else v * k.sp)
         if (k.area > 0) { s.iso = true; s.sx = e * k.sp * k.area * sc; s.sy = s.sx } else if (k.iso) { s.iso = true; s.sx = g(maxOf(dw, dh)); s.sy = s.sx } else { s.iso = false; s.sx = g(dw); s.sy = g(dh); s.rot = rot }
@@ -235,7 +240,7 @@ shift(color0, j[0] * q(), j[1] * q(), j[2] * q(), j[3] * rnd.nextFloat()) } ?: c
             var col = color; if (!msk && k.jc != null) { val J = k.jc; fun q(i: Int): Float { val lo = J[4 + i]; return J[i] * (k.jo[i]?.size(f, rnd, 0f) ?: 1f) * (if (lo > 1) 1f else lo + (1 - lo) * rnd.nextFloat()) }; col = shift(color, q(0), q(1), q(2), q(3)) }
             val st = if (!msk && p.tex != null && !p.texStroke) p.texStr?.size(f, rnd, sr[10]) ?: 1f else -1f
             for (i in trs.indices) { val t = trs[i]; wrap(t.x(x, y), t.y(x, y), hypot(k.bw, k.bh) * sc / 2 + 2) { px, py ->
-                if (shape(k, sc, ra, rot, k.mh && mr, k.mv && mr, t, px, py, fr, if (p.thr) 2f else -1f)) { if (st >= 0) for (yy in 0 until h) for (xx in 0 until w) { val m = yy * w + xx; if (mask[m] > 0) mask[m] = p.paper(xx + X0, yy + Y0, mask[m], st) }
+                if (shape(k, sc, ra, rot, k.mh && mr, k.mv && mr, t, px, py, fr, if (p.thr) 2f else -1f)) { if (st >= 0) for (yy in 0 until h) for (xx in 0 until w) { val m = yy * w + xx; if (mask[m] > 0) mask[m] = p.paper(xx + X0, yy + Y0, mask[m], st, fn) }
                     if (p.mix != null) blend(i, op * b[P.OPACITY] / 100f * fl, f, col) else put(if (msk) mbuf!! else buf, op, s.avg, fl, if (msk) 0xffffff else col, true, k.mx) } } } }
         spacing(s, k, mul * so, 0f, f)
     }
@@ -249,7 +254,7 @@ shift(color0, j[0] * q(), j[1] * q(), j[2] * q(), j[3] * rnd.nextFloat()) } ?: c
         val ra = run[z] / 65535; val wt = A + (1 - A) * ra; if (wt <= .001f) return; val bA = 65535 * (ra + (1 - ra) * D); fun mixed(i: Int, v: Int) = (A * v * 257f + (1 - A) * run[z + i]) / wt / 65535 * bA
         val bR = mixed(1, col shr 16 and 255); val bG = mixed(2, col shr 8 and 255); val bB = mixed(3, col and 255)
         tiles { ti, x0t, y0t, x1, y1, ox, oy -> val d = wr.tile(ti); val a = hi(ti)
-            for (yq in y0t until y1) for (xq in x0t until x1) { var m = mask[(yq - Y0) * w + xq - X0] * k; if (m <= 1e-4f) continue; if (p.texStroke) m = p.paper(xq, yq, m, p.texStr?.v ?: 1f); if (o.sel != null) m *= (o.sel[yq * W + xq].toInt() and 255) / 255f; if (m <= 0) continue
+            for (yq in y0t until y1) for (xq in x0t until x1) { var m = mask[(yq - Y0) * w + xq - X0] * k; if (m <= 1e-4f) continue; if (p.texStroke) m = p.paper(xq, yq, m, p.texStr?.v ?: 1f, fn); if (o.sel != null) m *= (o.sel[yq * W + xq].toInt() and 255) / 255f; if (m <= 0) continue
                 val i = (yq - oy) * TS + xq - ox; val j = i * 4; fun g(n: Int) = (a[j + n].toInt() and 65535).toFloat()
  val a0 = g(0); var nA = a0 + (bA - a0) * m; var nR = g(1); nR += (bR - nR) * m; var nG = g(2); nG += (bG - nG) * m; var nB = g(3); nB += (bB - nB) * m
                 if (o.lockAlpha) { if (a0 < 1 || nA < 1) continue; val e = a0 / nA; nA = a0; nR = minOf(a0, nR * e); nG = minOf(a0, nG * e); nB = minOf(a0, nB * e) }
@@ -298,7 +303,7 @@ shift(color0, j[0] * q(), j[1] * q(), j[2] * q(), j[3] * rnd.nextFloat()) } ?: c
     }
     private fun at(l: FloatArray, d: Float): Float { val q = d * 1024; val i = q.toInt(); return l[i] + (l[i + 1] - l[i]) * (q - i) }
     private fun texture(st: Float) { val t = p.tex!!; val M = mask; val add = 1 - st
-        for (yy in 0 until h) { val r = ((yy + Y0 + toy) % t.h) * t.w; for (xx in 0 until w) { val i = yy * w + xx; val m = M[i]; if (m <= 0) continue; val v = t.a[r + (xx + X0 + tox) % t.w]; M[i] = if (t.mode == 1) maxOf(0f, m - v - add) else m * v * st } } }
+        for (yy in 0 until h) { val r = ((yy + Y0 + toy) % t.h) * t.w; for (xx in 0 until w) { val i = yy * w + xx; val m = M[i]; if (m <= 0) continue; val v = if (fn > 1f) t.at((xx + X0 + .5f) / fn + tox, (yy + Y0 + .5f) / fn + toy) else t.a[r + (xx + X0 + tox) % t.w]; M[i] = if (t.mode == 1) maxOf(0f, m - v - add) else m * v * st } } }
 
     private inline fun tiles(f: (ti: Int, x0: Int, y0: Int, x1: Int, y1: Int, ox: Int, oy: Int) -> Unit) { for (ty in Y0 / TS..(Y0 + h - 1) / TS) for (tx in X0 / TS..(X0 + w - 1) / TS) f(ty * T.tw + tx, maxOf(X0, tx * TS), maxOf(Y0, ty * TS), minOf(X0 + w, tx * TS + TS), minOf(Y0 + h, ty * TS + TS), tx * TS, ty * TS) }
 
@@ -390,7 +395,7 @@ shift(color0, j[0] * q(), j[1] * q(), j[2] * q(), j[3] * rnd.nextFloat()) } ?: c
 
     /** Linhas: esboço em teia, curva, partículas, cerdas e preenchimento de forma. */
     private fun lines(a: KInfo, c: KInfo) { when (p.op) {
-        "sketchbrush" -> { val R = b[P.SIZE] / 2 * (p.main.size?.size(c, rnd, .5f) ?: 1f); val lw = maxOf(1f, p.x("Sketch/lineWidth", 1f)); val op = (p.main.opac?.size(c, rnd, .5f, 1f, false) ?: 1f) * opM; val dd = p.on("Sketch/distanceDensity"); val of = p.x("Sketch/offset", 30f) / 100; val pr = 1 - p.x("Sketch/probability", 1f)
+        "sketchbrush" -> { val R = b[P.SIZE] / 2 * (p.main.size?.size(c, rnd, .5f) ?: 1f); val lw = maxOf(1f, p.x("Sketch/lineWidth", 1f)) * fn; val op = (p.main.opac?.size(c, rnd, .5f, 1f, false) ?: 1f) * opM; val dd = p.on("Sketch/distanceDensity"); val of = p.x("Sketch/offset", 30f) / 100; val pr = 1 - p.x("Sketch/probability", 1f)
             pts.add(c.x); pts.add(c.y); seg(a.x, a.y, c.x, c.y, lw, op, color, false); var i = maxOf(0, pts.size - 6000)
             while (i < pts.size) { val dx = pts[i] - c.x; val dy = pts[i + 1] - c.y; if (dx * dx + dy * dy < R * R && rnd.nextFloat() >= (if (dd) (dx * dx + dy * dy) / (R * R * (1 - pr)) else pr)) { val cc = if (p.on("Sketch/randomRGB")) argb(255, ((color shr 16 and 255) * rnd.nextFloat()).toInt(), ((color shr 8 and 255) * rnd.nextFloat()).toInt(), ((color and 255) * rnd.nextFloat()).toInt()) else color; seg(c.x + dx * of, c.y + dy * of, pts[i] - dx * of, pts[i + 1] - dy * of, lw, op, cc, false) }; i += 2 } }
         "curvebrush" -> { val n = p.x("Curve/strokeHistorySize", 30f).toInt(); pts.add(c.x); pts.add(c.y); while (pts.size > n * 2) { pts.removeAt(0); pts.removeAt(0) }; val lw = b[P.SIZE]; val op = (p.main.opac?.size(c, rnd, .5f, 1f, false) ?: 1f) * opM; seg(a.x, a.y, c.x, c.y, lw, op, color, false)

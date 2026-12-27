@@ -12,6 +12,14 @@ object Ops {
     }
     fun crop(d: Doc, x: Int, y: Int, w: Int, h: Int) { val ow = d.w; val oh = d.h; xf(d, w, h, { s -> val o = IntArray(w * h); for (j in maxOf(0, -y) until minOf(h, oh - y)) { val a = maxOf(0, -x); val b = minOf(w, ow - x); if (b > a) System.arraycopy(s, (j + y) * ow + a + x, o, j * w + a, b - a) }; o }, { a, b -> a - x to b - y }) }
     fun resize(d: Doc, w: Int, h: Int, nearest: Boolean = false) { val ow = d.w; val oh = d.h; val kx = w / ow.toFloat(); val ky = h / oh.toFloat(); xf(d, w, h, { Raster.resize(it, ow, oh, w, h, nearest) }, { a, b -> a * kx to b * ky }, sqrt(kx * ky)) }
+    /** Muda a qualidade: mais (ou menos) pontos para o mesmo desenho. Traços vetoriais são refeitos; o resto é ampliado uma vez, e o que vier depois já nasce nítido. */
+    fun refine(d: Doc, to: Float) {
+        val from = d.fine; if (from == to) return; val r = to / from; val dpi = Fine.base(d.dpi); val w = maxOf(1, (d.w * r).roundToInt()); val h = maxOf(1, (d.h * r).roundToInt()); val ow = d.w; val oh = d.h
+        for (l in d.all()) if (l.kind == Kind.VECTOR && l.strokes.isNotEmpty()) l.px = Tiles(ow, oh)
+        xf(d, w, h, { Raster.resize(it, ow, oh, w, h) }, { a, b -> a * r to b * r })
+        for (l in d.all()) { if (l.border > 0) l.border = maxOf(1, (l.border * r).roundToInt()); if (l.tone > 0) l.tone = maxOf(3, (l.tone * r).roundToInt()); if (l.strokes.isNotEmpty()) { l.strokes = l.strokes.map { s -> s.with(brush = s.brush.copy().also { it.fine = s.brush.fine * r }) }; if (l.kind == Kind.VECTOR) Vec.render(l, w, h) } }
+        d.dpi = (dpi * to).roundToInt()
+    }
     fun flip(d: Doc, horiz: Boolean) { val w = d.w; val h = d.h; xf(d, w, h, { s -> IntArray(w * h) { val x = it % w; val y = it / w; if (horiz) s[y * w + w - 1 - x] else s[(h - 1 - y) * w + x] } }, { a, b -> if (horiz) w - a to b else a to h - b }) }
     fun rot90(d: Doc, cw: Boolean) { val w = d.w; val h = d.h; xf(d, h, w, { s -> IntArray(w * h) { val x = it % h; val y = it / h; if (cw) s[(h - 1 - x) * w + y] else s[x * w + w - 1 - y] } }, { a, b -> if (cw) h - b to a else b to w - a }) }
 

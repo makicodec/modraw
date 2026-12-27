@@ -61,15 +61,19 @@ class Brush(@JvmField var name: String, @JvmField var cat: String = "Meus") {
     val krita: KPreset? get() = if (eng == Eng.KRITA || eng == Eng.CLONE) kr?.let { Kr.get(it) } else null
     /** Precisa ler os pixels da camada, então não serve para camada vetorial. */
     val reads get() = eng.direct || krita?.reads == true
+    /** Qualidade do desenho em que o traço acontece (veja Fine). Tamanhos do pincel continuam na medida escolhida; quem multiplica é o Stroker. */
+    @JvmField var fine = 1f
+    /** Cópia com as medidas em pontos de verdade. */
+    fun real(): Brush { val b = copy(); if (fine != 1f) for (p in arrayOf(P.SIZE, P.DELAY, P.TIN, P.TOUT)) b.v[p.ordinal] *= fine; return b }
     @JvmField var catchUp = true                 // completa a linha até a caneta ao soltar
     operator fun get(p: P) = v[p.ordinal]
     operator fun set(p: P, x: Float) { v[p.ordinal] = x.coerceIn(p.min, p.max) }
-    fun copy(n: String = name): Brush { val b = Brush(n, cat); System.arraycopy(v, 0, b.v, 0, v.size); b.eng = eng; b.tip = tip; b.tex = tex; b.mode = mode; b.follow = follow; b.erase = erase; b.aa = aa; b.catchUp = catchUp; b.kr = kr; return b }
+    fun copy(n: String = name): Brush { val b = Brush(n, cat); System.arraycopy(v, 0, b.v, 0, v.size); b.eng = eng; b.tip = tip; b.tex = tex; b.mode = mode; b.follow = follow; b.erase = erase; b.aa = aa; b.catchUp = catchUp; b.kr = kr; b.fine = fine; return b }
     fun encode(): String = buildString {
         append("n=").append(name.replace(Regex("[;=\n]"), " ")).append(";c=").append(cat.replace(Regex("[;=\n]"), " "))
         append(";e=").append(eng.name).append(";t=").append(tip).append(";x=").append(tex).append(";m=").append(mode.name)
         append(";f=").append(if (follow) 1 else 0).append(";r=").append(if (erase) 1 else 0).append(";a=").append(if (aa) 1 else 0).append(";u=").append(if (catchUp) 1 else 0)
-        kr?.let { append(";k=").append(it) }
+        kr?.let { append(";k=").append(it) }; if (fine != 1f) append(";q=").append(fine)
         for (p in P.values()) if (this@Brush[p] != p.def) append(';').append(p.name).append('=').append(this@Brush[p])
     }
     companion object {
@@ -79,7 +83,7 @@ class Brush(@JvmField var name: String, @JvmField var cat: String = "Meus") {
             m["e"]?.let { n -> Eng.values().firstOrNull { it.name == n }?.let { b.eng = it } }
             b.tip = m["t"]?.toIntOrNull() ?: 0; b.tex = m["x"]?.toIntOrNull() ?: 0
             m["m"]?.let { n -> Mode.values().firstOrNull { it.name == n }?.let { b.mode = it } }
-            b.follow = m["f"] == "1"; b.erase = m["r"] == "1"; b.aa = m["a"] != "0"; b.catchUp = m["u"] != "0"; b.kr = m["k"]
+            b.follow = m["f"] == "1"; b.erase = m["r"] == "1"; b.aa = m["a"] != "0"; b.catchUp = m["u"] != "0"; b.kr = m["k"]; b.fine = m["q"]?.toFloatOrNull()?.coerceIn(.25f, 8f) ?: 1f
             for (p in P.values()) m[p.name]?.toFloatOrNull()?.let { b[p] = it }
             return b
         }
@@ -195,7 +199,7 @@ class StrokeOpts(val sel: ByteArray? = null, val lockAlpha: Boolean = false, val
  * Motores "não diretos" acumulam num buffer próprio e mesclam sobre o original, então a opacidade não se acumula no cruzamento.
  */
 class Stroker(private val wr: Writer, brush: Brush, private val color: Int, private val seed: Long, private val o: StrokeOpts) {
-    private val b = brush.copy()
+    private val b = brush.real(); private val fn = b.fine
     private val T = wr.tiles; private val W = T.w; private val H = T.h
     private val buf = arrayOfNulls<IntArray>(T.t.size)
     private var rnd = java.util.Random(seed)
@@ -228,15 +232,15 @@ class Stroker(private val wr: Writer, brush: Brush, private val color: Int, priv
     private var rx = 0f; private var ry = 0f
     /** Ponto já estabilizado e ponto real da caneta, para desenhar a "corda" na tela. */
     val tipX get() = sx; val tipY get() = sy; val penX get() = tx; val penY get() = ty
-    val needsTick get() = n > 0 && (ks?.timed == true || (ns > 1 || b[P.STAB] > 0) && hypot(rx - sx, ry - sy) > .5f)
+    val needsTick get() = n > 0 && (ks?.timed == true || (ns > 1 || b[P.STAB] > 0) && hypot(rx - sx, ry - sy) > .5f * fn)
 
     fun add(x: Float, y: Float, p: Float, tl: Float = 0f, ori: Float = 0f, t: Float = tms + 8f) {
-        tilt = tl; tdir = if (tl < .02f) 0f else atan2(-sin(ori), -cos(ori)); if (n > 0) kv += ((hypot(x - tx, y - ty) / maxOf(1f, t - tms) / 30f).coerceAtMost(1f) - kv) * .3f; tms = maxOf(tms, t); tx = x; ty = y; tp = p
+        tilt = tl; tdir = if (tl < .02f) 0f else atan2(-sin(ori), -cos(ori)); if (n > 0) kv += ((hypot(x - tx, y - ty) / maxOf(1f, t - tms) / (30f * fn)).coerceAtMost(1f) - kv) * .3f; tms = maxOf(tms, t); tx = x; ty = y; tp = p
         if (n == 0) { sx = x; sy = y; sp = p; rx = x; ry = y; for (i in 0 until ns) { ring[i * 2] = x; ring[i * 2 + 1] = y }; point(x, y, p); return }
         smooth(x, y, p)
     }
     /** Chamado a cada quadro com a caneta parada: o traço continua alcançando a caneta. */
-    fun tick(t: Float = tms + 16f) { if (n == 0) return; tms = maxOf(tms, t); if (hypot(rx - sx, ry - sy) > .5f) smooth(tx, ty, tp); if (ks?.timed == true && hypot(rx - sx, ry - sy) < 2f && n > 1) { ks?.hold(tms); kt = tms } }
+    fun tick(t: Float = tms + 16f) { if (n == 0) return; tms = maxOf(tms, t); if (hypot(rx - sx, ry - sy) > .5f * fn) smooth(tx, ty, tp); if (ks?.timed == true && hypot(rx - sx, ry - sy) < 2f * fn && n > 1) { ks?.hold(tms); kt = tms } }
     private fun smooth(x: Float, y: Float, p: Float) {
         val rope = b[P.DELAY]
         if (rope > 0) { val d = hypot(x - rx, y - ry); if (d > rope) { rx = x - (x - rx) / d * rope; ry = y - (y - ry) / d * rope } } else { rx = x; ry = y }
@@ -292,7 +296,7 @@ class Stroker(private val wr: Writer, brush: Brush, private val color: Int, priv
     private fun press(p: Float) = if (b[P.GAMMA] == 100f) p.coerceIn(0f, 1f) else p.coerceIn(0f, 1f).pow(100f / b[P.GAMMA])
     private fun dia(p: Float): Float {
         var s = b[P.SIZE] * (1 - b[P.PSIZE] / 100f * (1 - press(p)))
-        if (b[P.VSIZE] != 0f) { val q = (speed / 40f).coerceIn(0f, 1f); s *= if (b[P.VSIZE] < 0) 1 + b[P.VSIZE] / 100f * q * .85f else 1 - b[P.VSIZE] / 100f * (1 - q) * .85f }
+        if (b[P.VSIZE] != 0f) { val q = (speed / (40f * fn)).coerceIn(0f, 1f); s *= if (b[P.VSIZE] < 0) 1 + b[P.VSIZE] / 100f * q * .85f else 1 - b[P.VSIZE] / 100f * (1 - q) * .85f }
         if (b[P.TILT] > 0) s *= 1 + b[P.TILT] / 100f * lean()
         return maxOf(.3f, s * taper(dist))
     }
@@ -346,7 +350,8 @@ class Stroker(private val wr: Writer, brush: Brush, private val color: Int, priv
         if (mask.size < w * h) mask = FloatArray(w * h)
         shape(x, y, r, ang, flip, X0, Y0, w, h, amp)
         if (tex != null) {
-            val s = b[P.TEXSTR] / 100f; val sc = 100f / b[P.TEXSCALE]
+            val s = b[P.TEXSTR] / 100f; val sc = 100f / b[P.TEXSCALE] / fn
+            if (fn > 1f) for (yy in 0 until h) { val v = (yy + Y0 + .5f) * sc - .5f + 256; val vi = v.toInt(); val fv = v - vi; val a = (vi and 255) * 256; val c = (vi + 1 and 255) * 256; for (xx in 0 until w) { val m = mask[yy * w + xx]; if (m > 0) { val u = (xx + X0 + .5f) * sc - .5f + 256; val ui = u.toInt(); val fu = u - ui; val i = ui and 255; val j = ui + 1 and 255; fun g(k: Int): Int { return tex[k].toInt() and 255 }; val z = (g(a + i) * (1 - fu) + g(a + j) * fu) * (1 - fv) + (g(c + i) * (1 - fu) + g(c + j) * fu) * fv; mask[yy * w + xx] = maxOf(0f, m - s * (1 - z / 255f)) } } } else
             for (yy in 0 until h) { val v = ((yy + Y0) * sc).toInt() and 255; for (xx in 0 until w) { val m = mask[yy * w + xx]; if (m > 0) mask[yy * w + xx] = maxOf(0f, m - s * (1 - (tex[v * 256 + (((xx + X0) * sc).toInt() and 255)].toInt() and 255) / 255f)) } }
         }
         if (direct) directDab(sm, first, px, py, x, y, r, X0, Y0, w, h, al * fl * b[P.OPACITY] / 100f, col)
@@ -422,7 +427,8 @@ class Stroker(private val wr: Writer, brush: Brush, private val color: Int, priv
         while (i < web.size) { val qx = web[i]; val qy = web[i + 1]; val q = hypot(qx - x, qy - y); if (q < R && q > d * .3f && rnd.nextFloat() < .22f) for (t in trs) line(t.x(qx, qy), t.y(qx, qy), t.x(x, y), t.y(x, y), al * .35f); i += 2 }
         web.add(x); web.add(y); ldx = x; ldy = y
     }
-    private fun line(x0: Float, y0: Float, x1: Float, y1: Float, al: Float) {
+    private fun line(x0: Float, y0: Float, x1: Float, y1: Float, al: Float) { val k = fn.roundToInt(); if (k <= 1) thin(x0, y0, x1, y1, al) else { val l = maxOf(.01f, hypot(x1 - x0, y1 - y0)); val ux = -(y1 - y0) / l; val uy = (x1 - x0) / l; for (i in 0 until k) { val q = i - (k - 1) / 2f; thin(x0 + ux * q, y0 + uy * q, x1 + ux * q, y1 + uy * q, al) } } }
+    private fun thin(x0: Float, y0: Float, x1: Float, y1: Float, al: Float) {
         val n = maxOf(1, (hypot(x1 - x0, y1 - y0) * 1.5f).toInt())
         for (i in 0..n) { val x = x0 + (x1 - x0) * i / n; val y = y0 + (y1 - y0) * i / n; val X = floor(x - .5f).toInt(); val Y = floor(y - .5f).toInt(); val a = x - .5f - X; val c = y - .5f - Y
             put(X, Y, (1 - a) * (1 - c) * al); put(X + 1, Y, a * (1 - c) * al); put(X, Y + 1, (1 - a) * c * al); put(X + 1, Y + 1, a * c * al); pend.add(maxOf(0, X), maxOf(0, Y), minOf(W, X + 2), minOf(H, Y + 2)) }
@@ -509,7 +515,7 @@ class Stroker(private val wr: Writer, brush: Brush, private val color: Int, priv
                 if (a == 0) { d[i] = base; continue }
                 if (edge != null) a = edge[a]
                 if (mb != null) { a = Kr.maskOp(mo, if (mk == null) 0 else mk[i] ushr 24, a); if (a == 0) { d[i] = base; continue } }
-                if (pap != null) a = (pap.paper(x + q[5], y + q[6], a / 255f, pst) * 255 + .5f).toInt()
+                if (pap != null) a = (pap.paper(x + q[5], y + q[6], a / 255f, pst, fn) * 255 + .5f).toInt()
                 a = d255(a * op)
                 if (o.sel != null) a = d255(a * (o.sel[(y + q[6]) * W + x + q[5]].toInt() and 255))
                 d[i] = if (fl != null) { val z = lerpC(base, fl[i], a); if (!o.lockAlpha) z else if (z ushr 24 == 0) base else scale(unpremul(z) or -0x1000000, base ushr 24) } else if (erase) { if (o.lockAlpha) base else scale(base, 255 - a) } else {
@@ -551,7 +557,7 @@ object Vec {
         l.px = Tiles(w, h)
         for (s in l.strokes) { val b = s.brush.copy(); b[P.SIZE] = b[P.SIZE] * s.width; Stroker(Writer(l.px), b, s.color, s.seed, StrokeOpts()).replay(s.pts) }
     }
-    private fun near(s: VStroke, x: Float, y: Float, r: Float): Int { val rr = r + s.brush[P.SIZE] * s.width / 2; for (i in s.pts.indices step 3) { if (hypot(s.pts[i] - x, s.pts[i + 1] - y) < rr) return i; if (i >= 3) { val t = segDist(s.pts[i - 3], s.pts[i - 2], s.pts[i], s.pts[i + 1], x, y); if (t < rr) return i } }; return -1 }
+    private fun near(s: VStroke, x: Float, y: Float, r: Float): Int { val rr = r + s.brush[P.SIZE] * s.brush.fine * s.width / 2; for (i in s.pts.indices step 3) { if (hypot(s.pts[i] - x, s.pts[i + 1] - y) < rr) return i; if (i >= 3) { val t = segDist(s.pts[i - 3], s.pts[i - 2], s.pts[i], s.pts[i + 1], x, y); if (t < rr) return i } }; return -1 }
     fun segDist(x0: Float, y0: Float, x1: Float, y1: Float, x: Float, y: Float): Float { val dx = x1 - x0; val dy = y1 - y0; val l = dx * dx + dy * dy; val t = if (l == 0f) 0f else (((x - x0) * dx + (y - y0) * dy) / l).coerceIn(0f, 1f); return hypot(x0 + dx * t - x, y0 + dy * t - y) }
     fun hit(l: Layer, x: Float, y: Float, r: Float) = l.strokes.indexOfLast { near(it, x, y, r) >= 0 }
     fun eraseWhole(l: Layer, x: Float, y: Float, r: Float): Boolean { val n = l.strokes.filter { near(it, x, y, r) < 0 }; val c = n.size != l.strokes.size; l.strokes = n; return c }

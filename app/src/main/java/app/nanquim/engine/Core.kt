@@ -44,7 +44,17 @@ object Par {
 }
 
 /** Imagem em blocos com alfa pré-multiplicado. Bloco nulo = transparente. */
+/** Blocos de uma cor só: um único bloco na memória serve para todos os iguais. Ninguém escreve num bloco guardado, então dividir é seguro (veja Writer). */
+object Flat {
+    private val map = HashMap<Int, java.lang.ref.WeakReference<IntArray>>()
+    /** O bloco para guardar no lugar de "a": nulo se for vazio, o compartilhado se for liso, ou ele mesmo. */
+    fun of(a: IntArray): IntArray? { val c = a[0]; for (v in a) if (v != c) return a; if (c == 0) return null
+        synchronized(map) { map[c]?.get()?.let { return it }; if (map.size > 4000) map.values.removeAll { it.get() == null }; map[c] = java.lang.ref.WeakReference(a); return a } }
+}
+
 class Tiles(@JvmField val w: Int, @JvmField val h: Int) {
+    /** Troca os blocos lisos novos (os que não estão em "old") pelos compartilhados. */
+    fun tidy(old: Tiles?) { val o = old?.t; for (i in t.indices) { val a = t[i] ?: continue; if (o == null || i >= o.size || o[i] !== a) t[i] = Flat.of(a) } }
     @JvmField val tw = (w + TS - 1) / TS
     @JvmField val th = (h + TS - 1) / TS
     @JvmField val t = arrayOfNulls<IntArray>(tw * th)

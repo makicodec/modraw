@@ -1,8 +1,8 @@
-Oito módulos de estudo com 48 lições e 116 exercícios que o app corrige na hora
-Estilos de arte: anime, mangá, manhwa, pop art, cartoon, pixel art, aquarela e outros
-Perspectiva com mais 4 lições e 23 exercícios: sombras, reflexos, escadas e pisos
-Treino do dia: seis exercícios curtos, diferentes a cada dia
-Propostas para o papel, com o pedido escrito e o tempo sugerido
-Corpos 3D refeitos com proporções de pessoas de verdade e músculos naturais
-Cabelos 3D refeitos, com uma barra que vai do anime ao real
-Zoom maior e sem quadradinhos: até 60 vezes no modelo 3D e 12800% no desenho
+Desenhos novos com muito mais pontos: o traço feito de longe continua nítido quando você aproxima
+Escolha de qualidade ao criar o desenho: Normal, Alta ou Máxima
+Desenhos antigos também podem subir de qualidade, em Tela, Qualidade do desenho
+Zoom com dois dedos corrigido: não volta mais sozinho, nem falha logo depois de usar a caneta
+Pinça rápida não desfaz mais o último traço
+O retoque que alisava as bordas na tela saiu: agora você vê os pontos reais do desenho
+Salvar ficou mais rápido
+Nova opção para exportar um PNG menor, para mensagens e internet

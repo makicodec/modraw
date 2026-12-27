@@ -4,7 +4,11 @@ import kotlin.math.*
 
 class Param(val name: String, val min: Int, val max: Int, val def: Int)
 /** Filtro destrutivo sobre a imagem plana pré-multiplicada. fg/bg = cores principal/secundária. */
-class Filter(val cat: String, val name: String, val ps: List<Param>, val run: (s: IntArray, w: Int, h: Int, p: IntArray, fg: Int, bg: Int) -> IntArray)
+class Filter(val cat: String, val name: String, val ps: List<Param>, val run: (s: IntArray, w: Int, h: Int, p: IntArray, fg: Int, bg: Int) -> IntArray) {
+    /** Medidas em pontos acompanham a qualidade do desenho. Ficam de fora as porcentagens e os dois filtros que demorariam demais com raio maior. */
+    fun real(p: IntArray, k: Float): IntArray = if (k == 1f || name in SLOW) p else IntArray(p.size) { i -> val n = ps[i].name; if (n in LONG && !(name == "Vinheta" && n == "Tamanho")) (p[i] * k).roundToInt() else if (n == "Tamanho máx. (px)") (p[i] * k * k).roundToInt() else p[i] }
+    private companion object { val SLOW = setOf("Suavizar preservando bordas", "Pintura a óleo"); val LONG = setOf("Raio", "Distância", "Amplitude", "Comprimento", "Desfoque", "Espaço", "Pixels", "Espessura", "Tamanho", "Escala") }
+}
 
 object Filters {
     private fun p(n: String, a: Int, b: Int, d: Int) = Param(n, a, b, d)

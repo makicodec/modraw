@@ -45,6 +45,8 @@ class PalmGuard {
     fun near(t: Long) = on && (hover && t - hoverT < 10_000 || t - hoverT in 0..250)
     /** A caneta acabou de sair da tela: o toque é a mão se ajeitando. */
     fun justLifted(t: Long) = on && t - liftT in 0..150
+    /** A caneta está em uso: perto da tela ou levantada há pouco. */
+    fun recent(t: Long) = near(t) || on && t - liftT in 0..1500
     /** Contato largo demais para um dedo. Só vale em telas que já mostraram contatos pequenos, porque algumas informam sempre o mesmo tamanho. */
     fun wide(mm: Float): Boolean { if (!(mm > 1f)) return false; small = minOf(small, mm); return on && mm > 20f && mm > small * 2.2f }
     private companion object { const val FAR = -1_000_000L }

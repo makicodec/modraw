@@ -83,7 +83,7 @@ class Layer(@JvmField val id: Int, @JvmField var kind: Kind, @JvmField var name:
     }
 }
 
-class Snap(val w: Int, val h: Int, val root: List<Layer>, val sel: ByteArray?, val active: Int, val label: String)
+class Snap(val w: Int, val h: Int, val root: List<Layer>, val sel: ByteArray?, val active: Int, val label: String, val dpi: Int = 300) { /** Memória que só este passo ocupa. */ var cost = 0L }
 
 class Doc(@JvmField var w: Int, @JvmField var h: Int) {
     @JvmField var root = mutableListOf<Layer>()  // índice 0 = fundo
@@ -92,7 +92,8 @@ class Doc(@JvmField var w: Int, @JvmField var h: Int) {
     @JvmField var frame = 0
     @JvmField var onion = true
     @JvmField var fps = 8
-    @JvmField var dpi = 300
+    @JvmField var dpi = 300                      // guarda também a qualidade: veja Fine
+    val fine get() = Fine.of(dpi)
     @JvmField var paper = 0                      // 0 = transparente
     private var nextId = 1
 
@@ -113,9 +114,11 @@ class Doc(@JvmField var w: Int, @JvmField var h: Int) {
     }
     fun uniqueName(base: String): String { val names = all().map { it.name }.toSet(); var i = 1; while ("$base $i" in names) i++; return "$base $i" }
 
-    fun snap(label: String) = Snap(w, h, root.map { it.copy() }, sel, active, label)
+    fun snap(label: String) = Snap(w, h, root.map { it.copy() }, sel, active, label, dpi)
+    /** Junta os blocos lisos criados desde "o". */
+    fun tidy(o: List<Layer>) { val m = HashMap<Int, Layer>(); fun all(l: List<Layer>) { for (x in l) { m[x.id] = x; x.children?.let { all(it) } } }; all(o); for (l in this.all()) { val q = m[l.id]; l.px.tidy(q?.px); l.mask?.tidy(q?.mask) } }
     fun restore(s: Snap) {
-        w = s.w; h = s.h; root = s.root.map { it.copy() }.toMutableList(); sel = s.sel; active = s.active
+        w = s.w; h = s.h; root = s.root.map { it.copy() }.toMutableList(); sel = s.sel; active = s.active; dpi = s.dpi
         nextId = maxOf(nextId, (all().maxOfOrNull { it.id } ?: 0) + 1)
         if (find(active) == null) active = root.lastOrNull()?.id ?: 0
     }
@@ -253,6 +256,13 @@ class Doc(@JvmField var w: Int, @JvmField var h: Int) {
         Par.each(t.t.size) { i -> t.t[i] = renderTile(i % t.tw, i / t.tw, exp, only, frameIdx) }
         return t.toFlat()
     }
+    /** Imagem final reduzida para a × b, bloco a bloco: não precisa da imagem inteira na memória. */
+    fun small(a: Int, b: Int): IntArray {
+        val s = FloatArray(a * b * 4); val n = IntArray(a * b); val tw = (w + TS - 1) / TS; val th = (h + TS - 1) / TS; val row = arrayOfNulls<IntArray>(tw)
+        for (ty in 0 until th) { Par.each(tw) { row[it] = renderTile(it, ty, true) }
+            for (tx in 0 until tw) { val t = row[tx]!!; val cw = minOf(TS, w - tx * TS); for (y in 0 until minOf(TS, h - ty * TS)) { val v = ((ty * TS + y).toLong() * b / h).toInt() * a; for (x in 0 until cw) { val c = t[y * TS + x]; val i = v + ((tx * TS + x).toLong() * a / w).toInt(); n[i]++; val j = i * 4; s[j] += (c ushr 24).toFloat(); s[j + 1] += (c shr 16 and 255).toFloat(); s[j + 2] += (c shr 8 and 255).toFloat(); s[j + 3] += (c and 255).toFloat() } } } }
+        return IntArray(a * b) { i -> val k = 1f / maxOf(1, n[i]); fun g(q: Int): Int { return (s[i * 4 + q] * k + .5f).toInt() }; argb(g(0), g(1), g(2), g(3)) }
+    }
     fun flattenLayer(l: Layer): IntArray {
         val t = Tiles(w, h)
         val op = l.opacity; val md = l.mode; val cl = l.clip; val vis = l.visible
@@ -265,24 +275,40 @@ class Doc(@JvmField var w: Int, @JvmField var h: Int) {
     fun animGroup(): Layer? = all().firstOrNull { it.anim }
 }
 
-class History(private val budget: Long) {
+/** Junta em r o que mudou entre dois estados com as mesmas camadas. Falso: mudou outra coisa, e é preciso refazer tudo. */
+fun changed(a: List<Layer>, b: List<Layer>, r: IRect): Boolean {
+    if (a.size != b.size) return false
+    for (i in a.indices) { val p = a[i]; val q = b[i]
+        if (p.id != q.id || p.kind != q.kind || p.maskOn != q.maskOn || p.visible != q.visible || p.opacity != q.opacity || p.mode != q.mode || p.clip != q.clip || p.reference != q.reference || p.draft != q.draft || p.tint != q.tint || p.tintA != q.tintA || p.tintB != q.tintB || p.tone != q.tone || p.toneAngle != q.toneAngle || p.toneShape != q.toneShape || p.border != q.border || p.borderColor != q.borderColor || p.fill != q.fill || p.adj != q.adj || !p.adjP.contentEquals(q.adjP) || p.anim != q.anim || p.through != q.through) return false
+        if ((p.mask == null) != (q.mask == null) || (p.children == null) != (q.children == null)) return false
+        for ((s, t) in listOf(p.px to q.px, p.mask to q.mask)) if (s != null && t != null) { if (s.w != t.w || s.h != t.h) return false; for (k in s.t.indices) if (s.t[k] !== t.t[k]) { val x = k % s.tw * TS; val y = k / s.tw * TS; r.add(x - p.border - 1, y - p.border - 1, x + TS + p.border + 1, y + TS + p.border + 1) } }
+        if (p.children != null && !changed(p.children!!, q.children!!, r)) return false }
+    return true
+}
+
+/** Blocos na memória que só existem em "a": o que se gasta para poder voltar de "b" para "a". */
+fun extra(a: List<Layer>, b: List<Layer>): Long {
+    val m = HashMap<Int, Layer>(); fun all(l: List<Layer>) { for (x in l) { m[x.id] = x; x.children?.let { all(it) } } }; all(b); var n = 0L
+    fun go(l: List<Layer>) { for (x in l) { val y = m[x.id]; for ((s, t) in listOf(x.px to y?.px, x.mask to y?.mask)) if (s != null) for (k in s.t.indices) { val v = s.t[k]; if (v != null && (t == null || k >= t.t.size || t.t[k] !== v)) n++ }; x.children?.let { go(it) } } }; go(a); return n * TN * 4
+}
+
+/** Desfazer e refazer. "budget" = máximo para o histórico; "room" = memória total que desenho e histórico podem somar. */
+class History(private val budget: Long, private val room: Long = Long.MAX_VALUE) {
     private val undo = ArrayDeque<Snap>(); private val redo = ArrayDeque<Snap>()
     val canUndo get() = undo.isNotEmpty(); val canRedo get() = redo.isNotEmpty()
     fun labels() = undo.map { it.label }
-    fun push(s: Snap) { undo.addLast(s); redo.clear(); trim() }
+    /** Quanto o desenho aberto ocupa, medido na última mudança. */
+    var used = 0L; private set
+    fun push(s: Snap, d: Doc? = null) { if (d != null) { s.cost = extra(s.root, d.root) + (if (s.sel !== d.sel) s.sel?.size ?: 0 else 0); used = weigh(d) }; undo.addLast(s); redo.clear(); trim() }
     fun undo(d: Doc): String? { val s = undo.removeLastOrNull() ?: return null; redo.addLast(d.snap(s.label)); d.restore(s); return s.label }
     fun redo(d: Doc): String? { val s = redo.removeLastOrNull() ?: return null; undo.addLast(d.snap(s.label)); d.restore(s); return s.label }
     fun clear() { undo.clear(); redo.clear() }
-    /** Mantém só o que cabe na memória, contando cada bloco compartilhado uma única vez. */
+    private fun weigh(d: Doc): Long { val seen = java.util.IdentityHashMap<IntArray, Boolean>(); fun go(ls: List<Layer>) { for (l in ls) { for (a in l.px.t) if (a != null) seen[a] = true; l.mask?.let { for (a in it.t) if (a != null) seen[a] = true }; l.children?.let { go(it) } } }; go(d.root); return seen.size.toLong() * TN * 4 + (d.sel?.size ?: 0) }
+    /** Mantém só o que cabe na memória. Com o desenho pesado, guarda menos passos, mas sempre pelo menos um. */
     private fun trim() {
         while (undo.size > 200) undo.removeFirst()
-        val seen = java.util.IdentityHashMap<Any, Boolean>(); var bytes = 0L; var keep = 0
-        for (i in undo.indices.reversed()) {
-            fun go(ls: List<Layer>) { for (l in ls) { for (t in listOf(l.px, l.mask)) if (t != null) for (a in t.t) if (a != null && seen.put(a, true) == null) bytes += TN * 4; l.children?.let { go(it) } } }
-            go(undo[i].root); undo[i].sel?.let { if (seen.put(it, true) == null) bytes += it.size }
-            if (bytes > budget && keep >= 3) break
-            keep++
-        }
+        val max = minOf(budget, maxOf(0L, room - used)); var bytes = 0L; var keep = 0
+        for (i in undo.indices.reversed()) { bytes += undo[i].cost; if (bytes > max && keep >= 1) break; keep++ }
         while (undo.size > keep) undo.removeFirst()
     }
 }

@@ -57,7 +57,7 @@ class Ed(val x: Context, val file: File, var title: String) {
 
     lateinit var doc: Doc                         // só o thread de trabalho altera
     lateinit var hist: History
-    @Volatile var w = 1; @Volatile var h = 1
+    @Volatile var w = 1; @Volatile var h = 1; /** Qualidade do desenho aberto (veja Fine). */ @Volatile var fine = 1f; private set
     var tiles: Array<Bitmap> = arrayOf(); var bw = 0; var bh = 0
     var rows: List<Row> = listOf(); var active = 0; var canUndo = false; var canRedo = false; var hasSel = false; var frames = 0; var frame = 0; var fps = 8; var onion = true; var paper = 0
     var selPath: android.graphics.Path? = null
@@ -129,6 +129,8 @@ class Ed(val x: Context, val file: File, var title: String) {
     fun select(t: Tool) { if (flo != null) commitFloat(); tool = t; if (t.brush) last = t.id; onTool() }
     fun subOf(t: Tool = tool) = sub[t.id] ?: 0
     fun opt(k: String, t: Tool = tool): Int = prefs.getInt("o_${t.id}_$k", t.opts.first { it.key == k }.def)
+    /** Medida de uma ferramenta em pontos de verdade. */
+    fun px(k: String): Int = Math.round(opt(k) * fine)
     fun setOpt(k: String, v: Int) { prefs.edit().putInt("o_${tool.id}_$k", v).apply() }
     fun color(c: Int) { fg = c or -0x1000000; transparent = false; onColor() }
     private fun usedColor() { val c = fg; ui.post { recent.remove(c); recent.add(0, c); while (recent.size > 24) recent.removeAt(recent.size - 1); onColor() } }
@@ -138,15 +140,16 @@ class Ed(val x: Context, val file: File, var title: String) {
         if (slow) { busy++; onBusy(true) }
         ex.execute {
             var r: Result<T>
-            try { r = Result.success(f()) } catch (e: OutOfMemoryError) { hist.clear(); r = Result.failure(e); say("Memória insuficiente. O histórico foi limpo; reduza camadas ou o tamanho da tela.") } catch (e: Exception) { android.util.Log.e("nanquim", "falha", e); r = Result.failure(e); say("Não deu certo: ${e.message ?: e.javaClass.simpleName}") }
+            try { r = Result.success(f()) } catch (e: OutOfMemoryError) { hist.clear(); r = Result.failure(e); say("Faltou memória e o último passo não foi feito. O desenho está guardado. Junte camadas ou diminua a qualidade no menu Tela.") } catch (e: Exception) { android.util.Log.e("nanquim", "falha", e); r = Result.failure(e); say("Não deu certo: ${e.message ?: e.javaClass.simpleName}") }
             ui.post { if (slow) { busy--; if (busy == 0) onBusy(false) }; r.onSuccess { then(it) } }
         }
     }
     private fun say(s: String) { ui.post { onMsg(s) } }
     /** Altera o documento com desfazer e atualiza tudo. */
     fun op(label: String, slow: Boolean = false, f: (Doc) -> Unit) = work(slow, {
-        val s = doc.snap(label); try { f(doc) } catch (e: Throwable) { doc.restore(s); refresh(); throw e }
-        hist.push(s); dirty = true; refresh()
+        val s = doc.snap(label); val o = Triple(doc.paper, doc.frame, doc.onion)
+        try { try { f(doc) } catch (e: OutOfMemoryError) { doc.restore(s); hist.clear(); f(doc) } } catch (e: Throwable) { doc.restore(s); refresh(); throw e }     // faltou memória: solta o histórico e tenta de novo
+        doc.tidy(s.root); hist.push(s, doc); heavy(); dirty = true; refresh(if (o == Triple(doc.paper, doc.frame, doc.onion)) part(s.root, s.w, s.h) else null)
     })
     /** Recusa a operação quando a camada (ou a pasta dela) está bloqueada. */
     fun free(d: Doc, l: Layer?) { if (l != null && d.isLocked(l)) throw IllegalStateException("A camada está bloqueada. Toque no cadeado para liberar") }
@@ -154,11 +157,14 @@ class Ed(val x: Context, val file: File, var title: String) {
     /** Ajuste contínuo (slider): sem entrar no histórico a cada passo. */
     private var propSnap: Snap? = null
     fun propLive(f: (Layer) -> Unit) = work(false, { if (propSnap == null) propSnap = doc.snap("Propriedade"); doc.cur?.let(f); dirty = true; compose(IRect(0, 0, w, h)) })
-    fun propDone() = work(false, { propSnap?.let { hist.push(it) }; propSnap = null; model() })
-    fun undo() { if (flo != null) { cancelFloat(); return }; work(false, { hist.undo(doc)?.let { dirty = true; refresh(); it } }) { it?.let { l -> onMsg("Desfeito: $l") } } }
-    fun redo() { if (flo != null) return; work(false, { hist.redo(doc)?.let { dirty = true; refresh(); it } }) { it?.let { l -> onMsg("Refeito: $l") } } }
+    private var warned = false
+    /** Avisa uma vez, antes de a memória acabar. */
+    private fun heavy() { val m = Runtime.getRuntime().maxMemory(); if (hist.used < m * .5) warned = false else if (!warned && hist.used > m * .6) { warned = true; say("Este desenho está usando muita memória. Junte camadas prontas ou diminua a qualidade no menu Tela.") } }
+    fun propDone() = work(false, { propSnap?.let { hist.push(it, doc) }; propSnap = null; model() })
+    fun undo() { if (flo != null) { cancelFloat(); return }; work(false, { val o = doc.root; val a = doc.w; val b = doc.h; hist.undo(doc)?.let { dirty = true; refresh(part(o, a, b)); it } }) { it?.let { l -> onMsg("Desfeito: $l") } } }
+    fun redo() { if (flo != null) return; work(false, { val o = doc.root; val a = doc.w; val b = doc.h; hist.redo(doc)?.let { dirty = true; refresh(part(o, a, b)); it } }) { it?.let { l -> onMsg("Refeito: $l") } } }
 
-    fun open(mk: () -> Doc, fail: () -> Unit = {}, then: () -> Unit) = work(true, { val d = try { mk() } catch (e: Throwable) { ui.post { fail() }; throw e }; doc = d; hist = History(Runtime.getRuntime().maxMemory() / 3); if (d.cur == null) d.active = d.root.lastOrNull()?.id ?: 0; sym.cx = d.w / 2f; sym.cy = d.h / 2f; refresh() }) { then() }
+    fun open(mk: () -> Doc, fail: () -> Unit = {}, then: () -> Unit) = work(true, { val d = try { mk() } catch (e: Throwable) { ui.post { fail() }; throw e }; doc = d; val mm = Runtime.getRuntime().maxMemory(); hist = History(mm / 4, mm * 7 / 10); warned = false; if (d.cur == null) d.active = d.root.lastOrNull()?.id ?: 0; sym.cx = d.w / 2f; sym.cy = d.h / 2f; refresh() }) { then() }
 
     /* ---------- exibição ---------- */
     private val B = 4 * TS
@@ -168,13 +174,15 @@ class Ed(val x: Context, val file: File, var title: String) {
     @Volatile var values: Values? = null; private set
     private val vseq = java.util.concurrent.atomic.AtomicInteger()
     fun view(v: Values?) { values = v; val k = vseq.incrementAndGet(); work(false, { if (k == vseq.get()) compose(IRect(0, 0, w, h)) }); onFrame() }
-    fun refresh() {   // thread de trabalho
-        if (w != doc.w || h != doc.h || tiles.isEmpty()) {
+    /** Só o pedaço que mudou desde "o"; nulo = tudo. */
+    private fun part(o: List<Layer>, a: Int, b: Int): IRect? { if (a != doc.w || b != doc.h) return null; val r = IRect(); return if (changed(o, doc.root, r)) r.also { it.clip(doc.w, doc.h) } else null }
+    fun refresh(r: IRect? = null) {   // thread de trabalho
+        var all = r == null; if (w != doc.w || h != doc.h || tiles.isEmpty()) {
             val nw = (doc.w + B - 1) / B; val nh = (doc.h + B - 1) / B
             val t = Array(nw * nh) { i -> Bitmap.createBitmap(minOf(B + LAP, doc.w - i % nw * B), minOf(B + LAP, doc.h - i / nw * B), Bitmap.Config.ARGB_8888).apply { setHasAlpha(false); setHasMipMap(true) } }
-            val dw = doc.w; val dh = doc.h; tiles = arrayOf(); w = dw; h = dh; bw = nw; bh = nh; tiles = t; sym.cx = dw / 2f; sym.cy = dh / 2f
+            all = true; val dw = doc.w; val dh = doc.h; tiles = arrayOf(); fine = doc.fine; w = dw; h = dh; bw = nw; bh = nh; tiles = t; sym.cx = dw / 2f; sym.cy = dh / 2f
         }
-        compose(IRect(0, 0, w, h)); selOutline(); model()
+        fine = doc.fine; compose(if (all) IRect(0, 0, w, h) else r!!); selOutline(); model()
     }
     /** Blocos em tons da tela dividida e miniatura do guia de luz. */
     val twin = Twin()
@@ -225,7 +233,7 @@ class Ed(val x: Context, val file: File, var title: String) {
     private var ctx: (() -> Unit)? = null
     fun begin(x: Float, y: Float, p: Float, tilt: Float, forceErase: Boolean = false, ori: Float = 0f, t: Long = android.os.SystemClock.uptimeMillis()) {
         t0 = t
-        val b = brush.copy(); val c = fg; val s2 = bg; val er = forceErase || transparent || eraserMode; val sy = Sym(sym.n, sym.mirror, sym.cx, sym.cy, sym.angle); val wr = wrap; val em = editMask; val cl = cloneFrom
+        val b = brush.copy(); b.fine = fine; val c = fg; val s2 = bg; val er = forceErase || transparent || eraserMode; val sy = Sym(sym.n, sym.mirror, sym.cx, sym.cy, sym.angle); val wr = wrap; val em = editMask; val cl = cloneFrom
         ctx = null; val seed = System.nanoTime(); q.add(Smp(x, y, p, tilt, 0, ori)); val start = {
             val l = doc.cur
             if (l == null || doc.isLocked(l)) { say(if (l == null) "Selecione uma camada" else "A camada está bloqueada. Toque no cadeado para liberar"); st = null }
@@ -249,7 +257,8 @@ class Ed(val x: Context, val file: File, var title: String) {
     fun end() { q.add(Smp(0f, 0f, 0f, 0f, 2)); pump() }
     fun cancel() { q.add(Smp(0f, 0f, 0f, 0f, 3)); pump() }
     fun tick() { q.add(Smp(0f, 0f, 0f, 0f, 4, 0f, (android.os.SystemClock.uptimeMillis() - t0).toFloat())); pump() }
-    fun pump() { if (pumping.compareAndSet(false, true)) work(false, { pumping.set(false); drain() }) }
+    /** Sem memória, larga este traço de uma vez, sem insistir a cada ponto. */
+    fun pump() { if (pumping.compareAndSet(false, true)) work(false, { pumping.set(false); try { drain() } catch (e: OutOfMemoryError) { q.clear(); starts.clear(); if (st != null) { st = null; hist.clear(); doc.restore(stSnap!!); refresh() }; throw e } }) }
     private fun drain() {
         val r = IRect(); var fin = false
         while (true) {
@@ -261,7 +270,7 @@ class Ed(val x: Context, val file: File, var title: String) {
                 2 -> st?.let { k ->
                     r.add(k.finish()); val l = stLayer!!
                     if (l.kind == Kind.VECTOR && doc.cur === l && l.px === l.px) { val sy = k.points; if (sy.size >= 3) l.strokes = l.strokes + VStroke(Vec.simplify(sy, .15f), stBrush!!, stColor, stSeed) }
-                    hist.push(stSnap!!); dirty = true; st = null; fin = true; usedColor()
+                    doc.tidy(stSnap!!.root); hist.push(stSnap!!, doc); heavy(); dirty = true; st = null; fin = true; usedColor()
                 }
                 3 -> st?.let { k -> r.add(k.flush()); r.add(k.dirty); doc.restore(stSnap!!); st = null; fin = true }
             }
@@ -278,10 +287,10 @@ class Ed(val x: Context, val file: File, var title: String) {
     private fun ofRef(l: Layer) = l.lockAlpha
 
     fun setSel(m: ByteArray?, op0: Int, feather: Int = 0) = op("Seleção", true) { d -> var s = m ?: return@op; if (feather > 0) s = Raster.feather(s, w, h, feather); d.sel = Raster.combine(d.sel, s, op0) }
-    fun selPoly(p: FloatArray, aa: Boolean = true) { val o = opt("op"); val f = opt("feather"); op("Seleção", true) { d -> var s = Raster.poly(listOf(p), w, h, aa); if (f > 0) s = Raster.feather(s, w, h, f); d.sel = Raster.combine(d.sel, s, o) } }
-    fun wand(x: Int, y: Int) { val o = opt("op"); val rf = opt("ref"); val tl = opt("tol"); val g = opt("gap"); val gr = opt("grow"); val c = subOf() == 0; op("Seleção automática", true) { d -> Raster.flood(refImg(d, rf), w, h, x, y, tl, g, gr, c)?.let { d.sel = Raster.combine(d.sel, it, o) } } }
-    fun fillAt(x: Int, y: Int) { val rf = opt("ref"); val tl = opt("tol"); val g = opt("gap"); val gr = opt("grow"); val a = opt("op") * 255 / 100; val c = fg; val er = transparent; op("Preencher", true) { d -> val t = target(d) ?: return@op; Raster.flood(refImg(d, rf), w, h, x, y, tl, g, gr, true)?.let { Raster.fill(Writer(t), it, d.sel, d.cur!!.lockAlpha, if (er) Mode.ERASE else Mode.NORMAL, a) { _, _ -> c } } }; usedColor() }
-    fun fillLasso(p: FloatArray, enclose: Boolean) { val rf = opt("ref"); val tl = opt("tol"); val g = opt("gap"); val gr = opt("grow"); val a = opt("op") * 255 / 100; val c = fg; val er = transparent; op("Preencher", true) { d -> val t = target(d) ?: return@op; val m = Raster.poly(listOf(p), w, h); val k = if (enclose) Raster.enclose(refImg(d, rf), w, h, m, tl, g, gr) else m; if (k == null) say("Nenhuma área fechada dentro do laço") else Raster.fill(Writer(t), k, d.sel, d.cur!!.lockAlpha, if (er) Mode.ERASE else Mode.NORMAL, a) { _, _ -> c } }; usedColor() }
+    fun selPoly(p: FloatArray, aa: Boolean = true) { val o = opt("op"); val f = px("feather"); op("Seleção", true) { d -> var s = Raster.poly(listOf(p), w, h, aa); if (f > 0) s = Raster.feather(s, w, h, f); d.sel = Raster.combine(d.sel, s, o) } }
+    fun wand(x: Int, y: Int) { val o = opt("op"); val rf = opt("ref"); val tl = opt("tol"); val g = px("gap"); val gr = px("grow"); val c = subOf() == 0; op("Seleção automática", true) { d -> Raster.flood(refImg(d, rf), w, h, x, y, tl, g, gr, c)?.let { d.sel = Raster.combine(d.sel, it, o) } } }
+    fun fillAt(x: Int, y: Int) { val rf = opt("ref"); val tl = opt("tol"); val g = px("gap"); val gr = px("grow"); val a = opt("op") * 255 / 100; val c = fg; val er = transparent; op("Preencher", true) { d -> val t = target(d) ?: return@op; Raster.flood(refImg(d, rf), w, h, x, y, tl, g, gr, true)?.let { Raster.fill(Writer(t), it, d.sel, d.cur!!.lockAlpha, if (er) Mode.ERASE else Mode.NORMAL, a) { _, _ -> c } } }; usedColor() }
+    fun fillLasso(p: FloatArray, enclose: Boolean) { val rf = opt("ref"); val tl = opt("tol"); val g = px("gap"); val gr = px("grow"); val a = opt("op") * 255 / 100; val c = fg; val er = transparent; op("Preencher", true) { d -> val t = target(d) ?: return@op; val m = Raster.poly(listOf(p), w, h); val k = if (enclose) Raster.enclose(refImg(d, rf), w, h, m, tl, g, gr) else m; if (k == null) say("Nenhuma área fechada dentro do laço") else Raster.fill(Writer(t), k, d.sel, d.cur!!.lockAlpha, if (er) Mode.ERASE else Mode.NORMAL, a) { _, _ -> c } }; usedColor() }
     fun fillAll() { val c = fg; op("Preencher", true) { d -> val t = target(d) ?: return@op; Raster.fill(Writer(t), ByteArray(w * h) { -1 }, d.sel, d.cur!!.lockAlpha) { _, _ -> c } } }
     fun gradient(x0: Float, y0: Float, x1: Float, y1: Float) {
         val s = gradNow().sorted()
@@ -290,7 +299,7 @@ class Ed(val x: Context, val file: File, var title: String) {
     }
     /** Figura: contorno usa o pincel atual, com simetria. */
     fun figure(p: FloatArray, closed: Boolean, fill: Int) {
-        val b = brush.copy().apply { this[P.STAB] = 0f }; val c = fg; val c2 = bg; val er = transparent; val sy = Sym(sym.n, sym.mirror, sym.cx, sym.cy, sym.angle)
+        val b = brush.copy().apply { this[P.STAB] = 0f; fine = this@Ed.fine }; val c = fg; val c2 = bg; val er = transparent; val sy = Sym(sym.n, sym.mirror, sym.cx, sym.cy, sym.angle)
         op("Figura", true) { d ->
             val l = d.cur ?: return@op; val dense = ArrayList<Float>(); val n = p.size / 2
             for (i in 0 until (if (closed) n else n - 1)) { val j = (i + 1) % n; val ln = hypot(p[j * 2] - p[i * 2], p[j * 2 + 1] - p[i * 2 + 1]); val k = maxOf(1, (ln / 6).toInt()); for (q in 0 until k) { dense.add(p[i * 2] + (p[j * 2] - p[i * 2]) * q / k); dense.add(p[i * 2 + 1] + (p[j * 2 + 1] - p[i * 2 + 1]) * q / k); dense.add(1f) } }
@@ -305,7 +314,7 @@ class Ed(val x: Context, val file: File, var title: String) {
     fun balloon(shapes: List<FloatArray>, th: Float) { val c = 0xff111111.toInt(); op("Balão", true) { d -> val l = d.newLayer(Kind.PAINT, d.uniqueName("Balão")); Ops.balloon(d, Writer(l.px), shapes, th, c, -1); d.insertAbove(l) } }
     fun panel(p: FloatArray, th: Int) = op("Quadro", true) { d -> val n = d.all().count { it.name.startsWith("Quadro ") } + 1; Ops.panel(d, p, n); val a = d.active; val b = d.root.firstOrNull { it.name == "Bordas dos quadros" } ?: d.newLayer(Kind.PAINT, "Bordas dos quadros"); d.root.remove(b); d.root.add(b); Ops.border(d, Writer(b.px), p, th); d.active = a }
     fun text(bmp: IntArray, bw0: Int, bh0: Int, x: Int, y: Int, name: String) = op("Texto", true) { d -> val l = d.newLayer(Kind.PAINT, "Texto: " + name.take(18).replace('\n', ' ')); val wr = Writer(l.px); for (j in 0 until bh0) for (i in 0 until bw0) { val c = bmp[j * bw0 + i]; if (c != 0) wr.set(x + i, y + j, c) }; d.insertAbove(l) }
-    fun vector(x: Float, y: Float) { val s = subOf(); val r = opt("r").toFloat(); val c = fg; op("Editar vetor") { d ->
+    fun vector(x: Float, y: Float) { val s = subOf(); val r = px("r").toFloat(); val c = fg; op("Editar vetor") { d ->
         val l = d.cur ?: return@op; if (l.kind != Kind.VECTOR) { say("Selecione uma camada vetorial"); return@op }
         free(d, l); when (s) { 0 -> Vec.eraseToCross(l, x, y, r); 1 -> Vec.eraseWhole(l, x, y, r); else -> { val i = Vec.hit(l, x, y, r); if (i < 0) return@op; val k = l.strokes[i]; val nk = when (s) { 2 -> k.with(width = k.width * 1.25f); 3 -> k.with(width = k.width * .8f); 4 -> k.with(color = c); else -> k.with(pts = Vec.simplify(k.pts, 2f)) }; l.strokes = l.strokes.toMutableList().also { it[i] = nk } } }
         Vec.render(l, w, h) } }
@@ -325,14 +334,14 @@ class Ed(val x: Context, val file: File, var title: String) {
         }) { if (it != null) { flo = it; then(); onFloat() } }
     }
     var quad = FloatArray(8); var mesh: FloatArray? = null; val meshN = 4
-    private fun land(f: Float0, q0: FloatArray, m: FloatArray?, keepSel: Boolean) { val l = doc.find(f.layer) ?: return; val o = if (m != null) Raster.warpMesh(f.px, f.w, f.h, m, meshN, meshN, w, h) else Raster.warpQuad(f.px, f.w, f.h, q0, w, h); Ops.drop(l.px, o, w, h); if (!keepSel && f.before.sel != null) doc.sel = ByteArray(o.size) { (o[it] ushr 24).toByte() }.takeIf { a -> a.any { it.toInt() != 0 } }; hist.push(f.before); dirty = true; refresh() }
+    private fun land(f: Float0, q0: FloatArray, m: FloatArray?, keepSel: Boolean) { val l = doc.find(f.layer) ?: return; val o = if (m != null) Raster.warpMesh(f.px, f.w, f.h, m, meshN, meshN, w, h) else Raster.warpQuad(f.px, f.w, f.h, q0, w, h); Ops.drop(l.px, o, w, h); if (!keepSel && f.before.sel != null) doc.sel = ByteArray(o.size) { (o[it] ushr 24).toByte() }.takeIf { a -> a.any { it.toInt() != 0 } }; doc.tidy(f.before.root); hist.push(f.before, doc); dirty = true; refresh() }
     fun commitFloat() { val f = flo ?: return; val q0 = quad.clone(); val m = mesh?.clone(); flo = null; mesh = null; onFloat(); work(true, { land(f, q0, m, false) }) }
     fun cancelFloat() { val f = flo ?: return; flo = null; mesh = null; onFloat(); work(false, { doc.restore(f.before); refresh() }) }
 
     /* ---------- filtros ---------- */
     private var filt: Snap? = null; private val fseq = java.util.concurrent.atomic.AtomicInteger()
-    fun filterPreview(f: Filter, p: IntArray) { val k = fseq.incrementAndGet(); val a = fg; val b = bg; work(true, { if (k == fseq.get()) { val s = filt ?: doc.snap("Filtro: ${f.name}").also { filt = it }; val a0 = doc.active; doc.restore(s); doc.active = a0; val t = target(doc); if (t != null) { val l = doc.cur!!; val n = Ops.filter(doc, t, f, p, a, b); if (t === l.mask) l.mask = n else l.px = n; compose(IRect(0, 0, w, h)) } } }) }
-    fun filterEnd(ok: Boolean) = work(false, { fseq.incrementAndGet(); val s = filt; filt = null; if (s != null) { if (ok) { hist.push(s); dirty = true } else doc.restore(s); refresh() } })
+    fun filterPreview(f: Filter, p: IntArray) { val k = fseq.incrementAndGet(); val a = fg; val b = bg; work(true, { if (k == fseq.get()) { val s = filt ?: doc.snap("Filtro: ${f.name}").also { filt = it }; val a0 = doc.active; doc.restore(s); doc.active = a0; val t = target(doc); if (t != null) { val l = doc.cur!!; val n = Ops.filter(doc, t, f, f.real(p, doc.fine), a, b); if (t === l.mask) l.mask = n else l.px = n; compose(IRect(0, 0, w, h)) } } }) }
+    fun filterEnd(ok: Boolean) = work(false, { fseq.incrementAndGet(); val s = filt; filt = null; if (s != null) { if (ok) { doc.tidy(s.root); hist.push(s, doc); heavy(); dirty = true } else doc.restore(s); refresh() } })
 
     /* ---------- camadas ---------- */
     fun activate(id: Int) = work(false, { doc.active = id; model() })
@@ -350,9 +359,9 @@ class Ed(val x: Context, val file: File, var title: String) {
     fun toVector() = op("Pasta") { d -> val l = d.cur ?: return@op; val p = d.parentOf(l.id)!!; val i = p.indexOf(l); val g = d.newLayer(Kind.GROUP, d.uniqueName("Pasta")); p[i] = g; g.children!!.add(l) }
 
     /* ---------- área de transferência ---------- */
-    fun copy(cut: Boolean) { work(true, { val l = doc.cur ?: return@work false; val t = if (l.kind == Kind.PAINT) l.px else Tiles(w, h).also { it.setFlat(doc.flattenLayer(l)) }; val s = if (cut && l.kind == Kind.PAINT) doc.snap("Recortar") else null; val f = Ops.lift(doc, t, s != null); val r = Ops.boundsOf(f, w, h); if (r.empty) return@work false; clip = Triple(Ops.cropPx(f, w, r), r.w, r.h); clipX = r.x0; clipY = r.y0; if (s != null) { hist.push(s); dirty = true; refresh() }; true }) { onMsg(if (it) (if (cut) "Recortado" else "Copiado") else "Nada para copiar") } }
-    fun paste() { val c = clip; if (c == null) { onMsg("A área de transferência está vazia"); return }; op("Colar", true) { d -> val l = d.newLayer(Kind.PAINT, d.uniqueName("Colada")); val wr = Writer(l.px); val fits = clipX + c.second <= w && clipY + c.third <= h; val ox = if (fits) clipX else (w - c.second) / 2; val oy = if (fits) clipY else (h - c.third) / 2; for (y in 0 until c.third) for (x in 0 until c.second) { val v = c.first[y * c.second + x]; if (v != 0) wr.set(x + ox, y + oy, v) }; d.insertAbove(l) } }
-    fun importImage(px: IntArray, iw: Int, ih: Int, name: String) = op("Importar imagem", true) { d -> var p = px; var a = iw; var b = ih; val k = minOf(1f, w / iw.toFloat(), h / ih.toFloat()); if (k < 1) { a = maxOf(1, (iw * k).toInt()); b = maxOf(1, (ih * k).toInt()); p = Raster.resize(px, iw, ih, a, b) }; val l = d.newLayer(Kind.PAINT, name); val wr = Writer(l.px); for (y in 0 until b) for (x in 0 until a) { val v = p[y * a + x]; if (v != 0) wr.set(x + (w - a) / 2, y + (h - b) / 2, v) }; d.insertAbove(l) }
+    fun copy(cut: Boolean) { work(true, { val l = doc.cur ?: return@work false; val t = if (l.kind == Kind.PAINT) l.px else Tiles(w, h).also { it.setFlat(doc.flattenLayer(l)) }; val s = if (cut && l.kind == Kind.PAINT) doc.snap("Recortar") else null; val f = Ops.lift(doc, t, s != null); val r = Ops.boundsOf(f, w, h); if (r.empty) return@work false; clip = Triple(Ops.cropPx(f, w, r), r.w, r.h); clipX = r.x0; clipY = r.y0; clipK = fine; if (s != null) { hist.push(s, doc); dirty = true; refresh() }; true }) { onMsg(if (it) (if (cut) "Recortado" else "Copiado") else "Nada para copiar") } }
+    fun paste() { val c0 = clip; if (c0 == null) { onMsg("A área de transferência está vazia"); return }; op("Colar", true) { d -> val k = fine / clipK; val c = if (k == 1f) c0 else { val a = Fine.side(c0.second, k); val b = Fine.side(c0.third, k); Triple(Raster.resize(c0.first, c0.second, c0.third, a, b), a, b) }; val clipX = Math.round(clipX * k); val clipY = Math.round(clipY * k); val l = d.newLayer(Kind.PAINT, d.uniqueName("Colada")); val wr = Writer(l.px); val fits = clipX + c.second <= w && clipY + c.third <= h; val ox = if (fits) clipX else (w - c.second) / 2; val oy = if (fits) clipY else (h - c.third) / 2; for (y in 0 until c.third) for (x in 0 until c.second) { val v = c.first[y * c.second + x]; if (v != 0) wr.set(x + ox, y + oy, v) }; d.insertAbove(l) } }
+    fun importImage(px: IntArray, iw: Int, ih: Int, name: String) = op("Importar imagem", true) { d -> var p = px; var a = iw; var b = ih; val k = minOf(fine, w / iw.toFloat(), h / ih.toFloat()); if (k != 1f) { a = maxOf(1, (iw * k).toInt()); b = maxOf(1, (ih * k).toInt()); p = Raster.resize(px, iw, ih, a, b) }; val l = d.newLayer(Kind.PAINT, name); val wr = Writer(l.px); for (y in 0 until b) for (x in 0 until a) { val v = p[y * a + x]; if (v != 0) wr.set(x + (w - a) / 2, y + (h - b) / 2, v) }; d.insertAbove(l) }
 
     /** Transforma a seleção (ou a camada) em ponta de pincel. */
     fun tipFromLayer(name: String, then: (Int) -> Unit) = work(true, { val l = doc.cur ?: throw IllegalStateException("sem camada"); val f = Ops.lift(doc, Tiles(w, h).also { it.setFlat(doc.flattenLayer(l)) }, false); val r = Ops.boundsOf(f, w, h); if (r.empty) throw IllegalStateException("a camada está vazia"); val s = maxOf(r.w, r.h); val sq = IntArray(s * s); for (y in 0 until r.h) for (x in 0 until r.w) { val c = f[(y + r.y0) * w + x + r.x0]; val a = c ushr 24; sq[(y + (s - r.h) / 2) * s + x + (s - r.w) / 2] = (a * (255 - lum(unpremul(c)) / 2) / 255) shl 24 }
@@ -361,13 +370,13 @@ class Ed(val x: Context, val file: File, var title: String) {
     /* ---------- salvar ---------- */
     fun save(then: () -> Unit = {}) = work(false, {
         val t = File(file.path + ".tmp"); t.outputStream().use { Files.save(doc, it) }; if (!t.renameTo(file)) { file.delete(); t.renameTo(file) }
-        val k = minOf(1f, 480f / maxOf(w, h)); val a = maxOf(1, (w * k).toInt()); val b = maxOf(1, (h * k).toInt()); val op0 = doc.paper; val f = Raster.resize(doc.flatten(), w, h, a, b); if (op0 == 0) for (i in f.indices) f[i] = over(-1, f[i]); File(file.path.removeSuffix(".nqm") + ".png").outputStream().buffered().use { Files.png(f, a, b, it) }
+        val k = minOf(1f, 480f / maxOf(w, h)); val a = maxOf(1, (w * k).toInt()); val b = maxOf(1, (h * k).toInt()); val op0 = doc.paper; val f = doc.small(a, b); if (op0 == 0) for (i in f.indices) f[i] = over(-1, f[i]); File(file.path.removeSuffix(".nqm") + ".png").outputStream().buffered().use { Files.png(f, a, b, it) }
         File(file.path.removeSuffix(".nqm") + ".txt").writeText(title); dirty = false
     }) { then() }
     /** Guarda o estado atual num estudo: imagem final, e o projeto quando o desenho mora na galeria. Não muda o desenho nem o arquivo aberto. */
-    fun keep(s: Study, ref: File?, then: () -> Unit) = work(true, { s.dir.mkdirs(); if (file.path != s.art.path) s.art.outputStream().use { Files.save(doc, it) }; val p = doc.flatten()
-        for ((f, m) in listOf(s.final to 2048f, s.thumb to 480f)) { val k = minOf(1f, m / maxOf(w, h)); val a = maxOf(1, (w * k).toInt()); val b = maxOf(1, (h * k).toInt()); val q = if (k == 1f) p.clone() else Raster.resize(p, w, h, a, b); for (i in q.indices) q[i] = over(-1, q[i]); f.outputStream().buffered().use { Files.png(q, a, b, it) } }
+    fun keep(s: Study, ref: File?, then: () -> Unit) = work(true, { s.dir.mkdirs(); if (file.path != s.art.path) s.art.outputStream().use { Files.save(doc, it) }
+        for ((f, m) in listOf(s.final to 2048f, s.thumb to 480f)) { val k = minOf(1f, m / maxOf(w, h)); val a = maxOf(1, (w * k).toInt()); val b = maxOf(1, (h * k).toInt()); val q = doc.small(a, b); for (i in q.indices) q[i] = over(-1, q[i]); f.outputStream().buffered().use { Files.png(q, a, b, it) } }
         if (ref != null && ref.path != s.ref.path) ref.copyTo(s.ref, true) }) { then() }
     fun close() { ex.shutdown() }
-    companion object { var clip: Triple<IntArray, Int, Int>? = null; var clipX = 0; var clipY = 0 }
+    companion object { var clip: Triple<IntArray, Int, Int>? = null; var clipX = 0; var clipY = 0; var clipK = 1f }
 }

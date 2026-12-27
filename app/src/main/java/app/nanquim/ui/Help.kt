@@ -7,6 +7,7 @@ object Help {
     private val map: Map<String, Tip> by lazy { (T1 + T2 + T3 + ToneHelp.T + T_PERSP + T_TRAIN).lines().mapNotNull { l -> val p = l.split('|'); if (p.size == 3) p[0].trim() to Tip(p[0].trim().substringAfter('/'), p[1].trim(), p[2].trim()) else null }.toMap() }
     fun find(raw0: String, ctx: String? = null): Tip? { val raw = raw0.removeSuffix(" (ligado)").trim(); val n = raw.trimEnd('…'); map["$ctx/$n"]?.let { return it }; map[n]?.let { return it }
         if (Regex("[a-z]\\) .*").matches(n)) krita[n.take(1)]?.let { return Tip(n, it, "Toque para ver os pincéis desta letra e escolha um.") }
+        if (n.startsWith("Qualidade ") && n != "Qualidade do desenho") return map["Qualidade"]
         if (n.startsWith("Vista: ")) return map["Vista"]; if (n.startsWith("Editar ")) return map["Editar sessão"]
         if (n.startsWith("Pincel atual")) return map["Pincel atual"]; if (n.startsWith("Ocultar ") || n.startsWith("Mostrar ")) return map["Ocultar camada"]; if (n.startsWith("Bloquear ") || n.startsWith("Desbloquear ")) return map["Bloquear camada"]; if (n.startsWith("Gradiente ")) return map["Barra do gradiente"]; if (n.startsWith("Cor principal, secundária")) return map["Cores em uso"]; if (n.startsWith("Seletor de cor")) return map["Seletor de cor"]
         if (Regex("\\d+:\\d\\d(:\\d\\d)?|Tempo!").matches(n)) return map["Cronômetro"]
@@ -568,7 +569,11 @@ Selecionar o conteúdo da camada|Seleciona tudo que está pintado na camada.|Toq
 Criar máscara da seleção|Mostra só o que está selecionado, sem apagar o resto.|Selecione antes.
 Tamanho real (100%)|Cada ponto do desenho vira um ponto da tela.|Toque uma vez.
 Aproximar|Dobra o zoom da tela.|Toque uma ou mais vezes. Com dois dedos você aproxima no lugar que quiser.
-Zoom liso|De perto, mostra bordas lisas no lugar de quadradinhos. Não altera o desenho.|Toque para ligar ou desligar. Desligue para fazer pixel art ou ver cada ponto.
+Zoom liso|De perto, mistura os pontos vizinhos em vez de mostrar quadradinhos. Não altera o desenho.|Toque para ligar ou desligar. Desligue para fazer pixel art ou ver cada ponto.
+Qualidade do desenho|Escolhe quantos pontos o desenho tem. Com mais pontos, o traço feito de longe continua nítido quando você aproxima.|Toque e escolha. Mais qualidade usa mais memória e deixa o arquivo maior.
+Qualidade|Troca a quantidade de pontos do desenho. Os pincéis continuam do mesmo tamanho.|Toque para aplicar. O que já foi desenhado é ampliado e os traços novos nascem nítidos. Dá para desfazer.
+Pontos do desenho|Qualidade dos desenhos novos: quanto maior, mais nítido fica de perto.|Toque e escolha. Alta serve para quase tudo. Máxima pesa mais no tablet.
+PNG menor|Salva a imagem no tamanho escolhido ao criar o desenho.|Use para mandar por mensagem ou pôr na internet.
 Zerar rotação|Endireita a tela.|Toque uma vez.
 Girar visão 15°|Gira a tela um pouco.|Toque quantas vezes quiser. O desenho não muda.
 Grade|Linhas de apoio sobre o desenho.|Escolha a distância. A grade não é exportada.

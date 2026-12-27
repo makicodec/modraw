@@ -6,7 +6,7 @@ import java.util.zip.*
 object Files {
     /* ---------- projeto .nqm ---------- */
     fun save(d: Doc, out: OutputStream) {
-        val o = DataOutputStream(BufferedOutputStream(GZIPOutputStream(out, 1 shl 16)))
+        val o = DataOutputStream(BufferedOutputStream(FastGzip(out), 1 shl 16))
         o.writeInt(0x4e514d31); o.writeInt(3); o.writeInt(d.w); o.writeInt(d.h); o.writeInt(d.active); o.writeInt(d.fps); o.writeInt(d.dpi); o.writeInt(d.paper); o.writeInt(d.frame)
         o.writeInt(d.root.size); for (l in d.root) wl(o, l); o.finish2()
     }
@@ -15,7 +15,7 @@ object Files {
         val b = ByteArray(TN * 4)
         for (a in t.t) { if (a == null) { o.writeByte(0); continue }; o.writeByte(1); var i = 0; for (c in a) { b[i] = (c ushr 24).toByte(); b[i + TN] = (c shr 16).toByte(); b[i + 2 * TN] = (c shr 8).toByte(); b[i + 3 * TN] = c.toByte(); i++ }; o.write(b) }
     }
-    private fun rt(i: DataInputStream, w: Int, h: Int): Tiles { val t = Tiles(w, h); val b = ByteArray(TN * 4); for (k in t.t.indices) if (i.readByte().toInt() == 1) { i.readFully(b); t.t[k] = IntArray(TN) { ((b[it].toInt() and 255) shl 24) or ((b[it + TN].toInt() and 255) shl 16) or ((b[it + 2 * TN].toInt() and 255) shl 8) or (b[it + 3 * TN].toInt() and 255) } }; return t }
+    private fun rt(i: DataInputStream, w: Int, h: Int): Tiles { val t = Tiles(w, h); val b = ByteArray(TN * 4); for (k in t.t.indices) if (i.readByte().toInt() == 1) { i.readFully(b); t.t[k] = Flat.of(IntArray(TN) { ((b[it].toInt() and 255) shl 24) or ((b[it + TN].toInt() and 255) shl 16) or ((b[it + 2 * TN].toInt() and 255) shl 8) or (b[it + 3 * TN].toInt() and 255) }) }; return t }
     private fun wl(o: DataOutputStream, l: Layer) {
         o.writeInt(l.id); o.writeUTF(l.kind.name); o.writeUTF(l.name)
         for (f in listOf(l.maskOn, l.visible, l.clip, l.lockAlpha, l.locked, l.reference, l.draft, l.tint, l.open, l.anim, l.through)) o.writeBoolean(f)

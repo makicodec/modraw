@@ -30,7 +30,8 @@ Sim = funciona. Parte = existe de forma mais simples. Não = ainda não existe.
 | Camada de arquivo vinculado | sim | sim | Não |
 | **Edição** | | | |
 | Seleção: formas, laço, automática, por cor, difusão | sim | sim | Sim |
-| Zoom liso, com bordas nítidas de perto | não | parte | Sim, até 12800% |
+| Zoom até 12800%, com mistura suave dos pontos de perto | não | parte | Sim |
+| Qualidade do desenho: mais pontos de verdade, com pincéis do mesmo tamanho | parte | parte | Sim, três níveis |
 | Mover, girar, escala, perspectiva, malha | sim | sim | Sim |
 | Liquefazer: empurrar, inflar, contrair, girar | sim | sim | Sim |
 | Cortar, tamanho da imagem e da tela | sim | sim | Sim |
