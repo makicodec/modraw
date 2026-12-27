@@ -113,4 +113,53 @@ class Shots {
         for (k in 0..2) { EditorActivity::class.java.getDeclaredField("colorTab").let { it.isAccessible = true; it.setInt(a, k) }; call(a, "color"); chk() }; call(a, "showR", true, 1); chk()
         @Suppress("UNCHECKED_CAST") val m = EditorActivity::class.java.getDeclaredMethod("getMenus").let { it.isAccessible = true; it.invoke(a) as List<Pair<String, () -> List<Triple<String, String?, () -> Unit>>>> }; for ((n, l) in m) if (n != "Filtro") for (t in l()) if (Help.find(t.first, n) == null) falta.add("$n/${t.first}") else ok++ else println("filtros: " + l().map { it.first })
         println("explicados=$ok sem explicação=$falta") }
+
+    /* ---------- caneta e palma da mão ---------- */
+    class Pt(val id: Int, val x: Float, val y: Float, val tool: Int = MotionEvent.TOOL_TYPE_FINGER, val major: Float = 40f, val p: Float = .5f)
+    /** Evento com vários contatos; t em ms desde o começo do teste. */
+    fun put(v: View, act: Int, idx: Int, dt: Long, dev: Int, vararg q: Pt, flags: Int = 0) { val pp = Array(q.size) { MotionEvent.PointerProperties().apply { id = q[it].id; toolType = q[it].tool } }; val pc = Array(q.size) { MotionEvent.PointerCoords().apply { x = q[it].x; y = q[it].y; pressure = q[it].p; size = .1f; touchMajor = q[it].major } }
+        val src = InputDevice.SOURCE_TOUCHSCREEN or InputDevice.SOURCE_STYLUS     // como nas telas que juntam dedo e caneta
+        val e = MotionEvent.obtain(down, down + dt, act or (idx shl 8), q.size, pp, pc, 0, 0, 1f, 1f, dev, 0, src, flags); if (act == MotionEvent.ACTION_HOVER_MOVE || act == MotionEvent.ACTION_HOVER_EXIT) v.dispatchGenericMotionEvent(e) else v.dispatchTouchEvent(e); e.recycle() }
+    private val PEN = MotionEvent.TOOL_TYPE_STYLUS
+    private fun view(v: CanvasView) = listOf("ox", "oy", "scale", "rot").map { n -> CanvasView::class.java.getDeclaredField(n).let { it.isAccessible = true; it.getFloat(v) } }
+    private fun near(a: List<Float>, b: List<Float>) = a.zip(b).all { abs(it.first - it.second) < .01f }
+    private fun stroke(v: View, t0: Long, dev: Int = 7, n: Int = 20) { put(v, 0, 0, t0, dev, Pt(0, 700f, 500f, PEN)); for (k in 1..n) put(v, 2, 0, t0 + k * 8, dev, Pt(0, 700f + k * 12, 500f, PEN)); put(v, 1, 0, t0 + n * 8 + 8, dev, Pt(0, 700f + n * 12, 500f, PEN)) }
+    private fun px(a: Activity) = ed(a).doc.cur!!.px.copy()
+    private fun scene(f: (Activity, Ed, CanvasView) -> Unit) { val a = start(); val e = ed(a); e.sawPen = true; e.selectBrush(e.brushes.first { it.name == "Nanquim técnico" }); idle(); down = SystemClock.uptimeMillis(); f(a, e, cv(a)) }
+    @Test fun palmaAntesDaCaneta() = scene { a, e, v -> val z = px(a); val w0 = view(v); val c = e.fg
+        put(v, 0, 0, 0, 3, Pt(0, 900f, 900f)); for (k in 1..6) put(v, 2, 0, k * 10L, 3, Pt(0, 900f + k * 6, 900f)); Assert.assertFalse("a tela anda com um dedo", near(w0, view(v)))
+        put(v, 3, 0, 70, 3, Pt(0, 936f, 900f)); Assert.assertTrue("cancelar devolve a tela", near(w0, view(v))); stroke(v, 80); sync(a); Assert.assertFalse(same(z, px(a))); Assert.assertEquals(c, e.fg) }
+    @Test fun palmaNoMeioDoTraco() = scene { a, e, v -> val z = px(a); val w0 = view(v)
+        put(v, 0, 0, 0, 7, Pt(0, 700f, 500f, PEN)); for (k in 1..5) put(v, 2, 0, k * 8L, 7, Pt(0, 700f + k * 12, 500f, PEN)); put(v, 0, 0, 44, 3, Pt(0, 1000f, 900f)); put(v, 2, 0, 46, 3, Pt(0, 1040f, 900f)); for (k in 6..20) put(v, 2, 0, k * 8L, 7, Pt(0, 700f + k * 12, 500f, PEN)); put(v, 1, 0, 170, 3, Pt(0, 1040f, 900f)); put(v, 1, 0, 176, 7, Pt(0, 940f, 500f, PEN)); sync(a)
+        Assert.assertTrue(near(w0, view(v))); val um = px(a); Assert.assertFalse(same(z, um)); e.undo(); sync(a); Assert.assertTrue("um traço só", same(z, px(a))) }
+    /** Tela que entrega caneta e mão no mesmo gesto: antes a caneta era ignorada. */
+    @Test fun canetaEntraNoGestoDaPalma() = scene { a, e, v -> val z = px(a); val w0 = view(v); val m = Pt(0, 900f, 900f)
+        put(v, 0, 0, 0, 3, m); put(v, 5, 1, 30, 3, m, Pt(1, 700f, 500f, PEN)); for (k in 1..15) put(v, 2, 0, 30 + k * 8L, 3, m, Pt(1, 700f + k * 12, 500f, PEN)); put(v, 6, 1, 160, 3, m, Pt(1, 880f, 500f, PEN)); sync(a); val um = px(a); Assert.assertFalse("a caneta risca", same(z, um)); Assert.assertTrue(near(w0, view(v)))
+        put(v, 2, 0, 170, 3, Pt(0, 960f, 950f)); put(v, 1, 0, 400, 3, Pt(0, 960f, 950f)); sync(a); Assert.assertTrue("a palma que ficou não faz nada", same(um, px(a)) && near(w0, view(v))) }
+    @Test fun maoComCanetaPerto() = scene { a, e, v -> stroke(v, 0); sync(a); val um = px(a); val w0 = view(v); val c = e.fg
+        put(v, 0, 0, 200, 3, Pt(0, 900f, 900f), Pt(1, 990f, 940f)); put(v, 2, 0, 230, 3, Pt(0, 930f, 900f), Pt(1, 1020f, 940f)); put(v, 1, 0, 260, 3, Pt(0, 930f, 900f)); sync(a); Assert.assertTrue("logo após o traço", same(um, px(a)) && near(w0, view(v)))
+        put(v, MotionEvent.ACTION_HOVER_MOVE, 0, 900, 7, Pt(0, 800f, 500f, PEN)); put(v, 0, 0, 950, 3, Pt(0, 900f, 900f)); for (k in 1..5) put(v, 2, 0, 950 + k * 10L, 3, Pt(0, 900f + k * 9, 900f)); idle(700); put(v, 1, 0, 1700, 3, Pt(0, 945f, 900f)); sync(a); Assert.assertTrue("um dedo com a caneta no ar", near(w0, view(v))); Assert.assertEquals("não pega cor", c, e.fg)
+        put(v, MotionEvent.ACTION_HOVER_MOVE, 0, 1800, 7, Pt(0, 800f, 500f, PEN)); put(v, 0, 0, 1900, 3, Pt(0, 600f, 600f)); put(v, 5, 1, 1915, 3, Pt(0, 600f, 600f), Pt(1, 800f, 620f)); put(v, 6, 1, 2000, 3, Pt(0, 600f, 600f), Pt(1, 800f, 620f)); put(v, 1, 0, 2010, 3, Pt(0, 600f, 600f)); sync(a); Assert.assertFalse("dois dedos da outra mão ainda desfazem", same(um, px(a))) }
+    @Test fun palmaLargaECancelada() = scene { a, e, v -> stroke(v, 0); sync(a); val um = px(a); val w0 = view(v); fun two(t: Long, mj: Float, fl: Int) { put(v, 0, 0, t, 3, Pt(0, 600f, 600f)); put(v, 5, 1, t + 12, 3, Pt(0, 600f, 600f), Pt(1, 800f, 620f, major = mj)); put(v, 6, 1, t + 90, 3, Pt(0, 600f, 600f), Pt(1, 800f, 620f, major = mj), flags = fl); put(v, 1, 0, t + 100, 3, Pt(0, 600f, 600f)); sync(a) }
+        two(1000, 900f, 0); Assert.assertTrue("palma larga não desfaz", same(um, px(a)) && near(w0, view(v))); two(2000, 40f, MotionEvent.FLAG_CANCELED); Assert.assertTrue("toque anulado pelo Android não desfaz", same(um, px(a)))
+        e.palmGuard = false; two(3000, 900f, 0); Assert.assertFalse("sem proteção, vale", same(um, px(a))) }
+    /** Dois dedos para desfazer, escorregando para baixo: a tela não pode sair do lugar em nenhum momento. */
+    @Test fun desfazerSemArrastar() = scene { a, e, v -> val z = px(a); val w0 = view(v); val d = a.resources.displayMetrics.density; var t = 0L
+        fun two(slip: Float, ms: Long, first: Float = 0f, still: Boolean = true) { t += 1000; stroke(v, t); sync(a); Assert.assertFalse(same(z, px(a))); t += 1000; put(v, 0, 0, t, 3, Pt(0, 700f, 600f)); if (first > 0) put(v, 2, 0, t + 20, 3, Pt(0, 700f, 600f + first * d)); put(v, 5, 1, t + 30, 3, Pt(0, 700f, 600f + first * d), Pt(1, 900f, 620f))
+            for (k in 1..8) { val y = first * d + slip * d * k / 8; put(v, 2, 0, t + 30 + (ms - 40) * k / 8, 3, Pt(0, 700f, 600f + y), Pt(1, 900f, 620f + slip * d * k / 8)); if (still) Assert.assertTrue("parada com escorregão de $slip dp", near(w0, view(v))) }
+            put(v, 6, 1, t + ms - 4, 3, Pt(0, 700f, 600f + (first + slip) * d), Pt(1, 900f, 620f + slip * d)); put(v, 1, 0, t + ms, 3, Pt(0, 700f, 600f + (first + slip) * d)); idle(500); sync(a); Assert.assertTrue("desfez ($slip dp, $ms ms)", same(z, px(a))); Assert.assertTrue("no lugar", near(w0, view(v))) }
+        two(6f, 150L); two(16f, 300L); two(-16f, 460L); two(26f, 220L, still = false); two(3f, 200L, first = 10f)
+        // arrastar de verdade continua funcionando, sem salto no começo e sem desfazer
+        t += 1000; stroke(v, t); sync(a); val um = px(a); t += 1000; put(v, 0, 0, t, 3, Pt(0, 700f, 600f)); put(v, 5, 1, t + 10, 3, Pt(0, 700f, 600f), Pt(1, 900f, 620f)); var y0 = view(v)[1]; var salto = 0f
+        for (k in 1..40) { put(v, 2, 0, t + 10 + k * 16L, 3, Pt(0, 700f, 600f + k * 8), Pt(1, 900f, 620f + k * 8)); val y = view(v)[1]; salto = maxOf(salto, abs(y - y0)); y0 = y }; val andou = y0 - w0[1]; put(v, 6, 1, t + 900, 3, Pt(0, 700f, 920f), Pt(1, 900f, 940f)); put(v, 2, 0, t + 910, 3, Pt(0, 700f, 926f)); put(v, 1, 0, t + 920, 3, Pt(0, 700f, 926f)); sync(a)
+        println("arrasto de 320 px: a tela andou $andou px, maior salto $salto px"); Assert.assertTrue(andou in 260f..320f && salto < 9f); Assert.assertTrue(same(um, px(a))) }
+    /** Quem já tinha o app recebe os lápis novos, sem perder os seus e sem trazer de volta o que excluiu. */
+    @Test fun lapisNovos() { val app = RuntimeEnvironment.getApplication(); val nomes = Presets.pencils().map { it.name }; val a = start(); val e = ed(a); Assert.assertTrue(e.brushes.map { it.name }.containsAll(nomes))
+        e.brushes.removeAll { it.name in nomes }; val hb = e.brushes.first { it.name == "Lápis HB" }; hb[P.SIZE] = 33f; val meu = Brush("Meu lápis", "Lápis"); e.brushes.add(meu); e.savePrefs(); fun prefs() = Ed::class.java.getDeclaredField("prefs").let { it.isAccessible = true; it.get(e) as android.content.SharedPreferences }
+        prefs().edit().remove("lapis").commit()
+        fun novo() = Ed(app, File(app.filesDir, "x.nqm"), "x")
+        val e2 = novo(); val l = e2.brushes.filter { it.cat == "Lápis" }; Assert.assertEquals(nomes.size + 7, l.size); Assert.assertEquals(33f, l.first { it.name == "Lápis HB" }[P.SIZE]); Assert.assertTrue(l.any { it.name == "Meu lápis" }); e2.brushes.removeAll { it.name == "Lápis 4H" }; e2.savePrefs(); Assert.assertFalse(novo().brushes.any { it.name == "Lápis 4H" }) }
+    @Test fun fotoLapis() { val a = start(); val e = ed(a); val l = e.brushes.filter { it.cat == "Lápis" }; for ((i, b) in l.withIndex()) { e.selectBrush(b); e.color(if (b.name.contains("cor") || b.name.contains("aqua")) 0xffb0562f.toInt() else 0xff24301a.toInt()); val ox = 60f + i % 3 * 700f; val oy = 110f + i / 3 * 165f; pen(a, line(ox + 20, oy, ox + 200, oy + 50, ox + 400, oy - 50, ox + 600, oy, n = 60)) }
+        e.selectBrush(l.first { it.name == "Lápis 2B" }); call(a, "showL", true); Thread.sleep(1500); idle(); shot(a, "lapis"); (a as EditorActivity).let { call(it, "menu", 7.coerceAtMost(menusN(it) - 1), null) }; shot(a, "menu-caneta") }
+    private fun menusN(a: Activity) = (EditorActivity::class.java.getDeclaredMethod("getMenus").let { it.isAccessible = true; it.invoke(a) as List<*> }).size
 }

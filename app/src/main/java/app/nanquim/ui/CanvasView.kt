@@ -6,6 +6,9 @@ import android.view.*
 import app.nanquim.engine.*
 import kotlin.math.*
 
+/** MotionEvent.TOOL_TYPE_PALM: existe no Android, mas não é público. */
+private const val PALM = 5
+
 /** Tela de pintura: exibição, gestos, caneta e ferramentas interativas. */
 class CanvasView(x: Context, private val ed: Ed) : View(x) {
     private val m = Matrix(); private val inv = Matrix(); private val bp = Paint(); private val p = Paint(1); private val v = FloatArray(9)
@@ -86,62 +89,87 @@ class CanvasView(x: Context, private val ed: Ed) : View(x) {
     private var drawing = false; private var hovering = false; private var picking = false; private var hx = 0f; private var hy = 0f; private var pid = -1
     private var nav = false; private var navN = 0; private var maxN = 0; private var downT = 0L; private var navMoved = 0f; private var px = 0f; private var py = 0f; private var pd = 0f; private var pa = 0f; private var finger1 = false; private var strokeLen = 0f; private var rotAcc = 0f; private var rotOn = false
     private var shape = FloatArray(0); private var shapeClosed = false; private var polyPts = ArrayList<Float>(); private var drag = -1; private var sx = 0f; private var sy = 0f; private var lx = 0f; private var ly = 0f; private var q0 = FloatArray(8)
-    private val longPress = Runnable { if (finger1 && strokeLen < dp(8)) { if (drawing) { ed.cancel(); drawing = false }; if (ed.tool.brush && ed.brush.eng == Eng.CLONE) { ed.cloneFrom = doc(hx, hy).clone(); ed.onMsg("Origem do clone definida"); performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) } else { picking = true; nav = false; performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); pickAt(hx, hy) }; invalidate() } }
+    private val longPress = Runnable { if (finger1 && strokeLen < dp(8) && !guard.near(android.os.SystemClock.uptimeMillis())) { if (drawing) { ed.cancel(); drawing = false }; if (ed.tool.brush && ed.brush.eng == Eng.CLONE) { ed.cloneFrom = doc(hx, hy).clone(); ed.onMsg("Origem do clone definida"); performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) } else { fg0 = ed.fg; tr0 = ed.transparent; picking = true; nav = false; performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); pickAt(hx, hy) }; invalidate() } }
     private fun pickAt(x: Float, y: Float) { val d = doc(x, y); ed.pick(d[0].toInt(), d[1].toInt(), ed.tool.id == "pick" && ed.subOf() == 1) }
     private val ticker = object : Choreographer.FrameCallback { override fun doFrame(t: Long) { if (!drawing) return; if (ed.needTick) ed.tick(); invalidate(); Choreographer.getInstance().postFrameCallback(this) } }
-    private fun isPen(e: MotionEvent, i: Int): Boolean { val t = e.getToolType(i); return t == MotionEvent.TOOL_TYPE_STYLUS || t == MotionEvent.TOOL_TYPE_ERASER || t == MotionEvent.TOOL_TYPE_MOUSE || e.isFromSource(InputDevice.SOURCE_STYLUS) }
+    private fun isPen(e: MotionEvent, i: Int): Boolean { val t = e.getToolType(i); return t == MotionEvent.TOOL_TYPE_STYLUS || t == MotionEvent.TOOL_TYPE_ERASER || t == MotionEvent.TOOL_TYPE_MOUSE || e.isFromSource(InputDevice.SOURCE_STYLUS) && (t == MotionEvent.TOOL_TYPE_UNKNOWN || !e.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)) }   // telas com caneta marcam também os dedos como "stylus": nesse caso vale o tipo do toque
     /** Dedo não tem pressão real em quase nenhum aparelho: usa 1 constante. Mouse/mesa sem dado de pressão também. */
     private var pmin = 1f; private var pmaxSeen = 0f; private var pressDev = false
     private fun press(raw: Float, pen: Boolean, mouse: Boolean): Float { if (!pen) return .75f; if (mouse && (raw == 1f || raw == 0f) && !pressDev) return 1f; if (raw != 1f && raw != 0f) pressDev = true; return ed.pen.map(raw / devMax) }
     private var devMax = 1f; private var devId = -1
     private fun dev(e: MotionEvent) { if (e.deviceId != devId) { devId = e.deviceId; pressDev = false; devMax = e.device?.getMotionRange(MotionEvent.AXIS_PRESSURE, e.source)?.max?.takeIf { it > 0f && it.isFinite() } ?: 1f } }
 
+    // firmeza do sensor e proteção contra a palma
+    private val steady = Steady(); private val guard = PalmGuard(); private var mute = 0; private var bad = false; private var fg0 = 0; private var tr0 = false; private var raw = FloatArray(5); private var rawT = 0L   // mute: 1 = um dedo com a caneta perto, 2 = palma
+    private val mm: Float by lazy { val d = resources.displayMetrics; 25.4f / (if (d.xdpi > d.densityDpi * .5f && d.xdpi < d.densityDpi * 2f) d.xdpi else d.densityDpi.toFloat()) }
+    private fun wide(e: MotionEvent, i: Int) = e.getToolType(i) == PALM || guard.wide(e.getTouchMajor(i) * mm)
+    private fun voided(e: MotionEvent) = android.os.Build.VERSION.SDK_INT >= 33 && e.flags and MotionEvent.FLAG_CANCELED != 0
+    /** O gesto não valia: apaga o risco, devolve a cor e põe a tela onde estava. */
+    private fun abandon(t: Long) {
+        removeCallbacks(longPress); if (drawing) { drawing = false; ed.cancel() }; if (picking) ed.unpick(fg0, tr0)
+        if (nav && finger1 && (t - downT < 700 || hypot(ox - v0x, oy - v0y) < dp(80))) { ox = v0x; oy = v0y; scale = v0s; rot = v0r; upd() }
+        vt?.recycle(); vt = null; nav = false; picking = false; sizing = false; drag = -1; if (polyPts.isEmpty()) shape = FloatArray(0); invalidate()
+    }
+
     fun cursor() = if (hx == 0f && hy == 0f) floatArrayOf(mx0, my0) else floatArrayOf(hx, hy)
     /** Ação em curso: apertar um botão agora só vale ao terminar o traço. */
     val busy get() = drawing || drag != -1 || picking || sizing || shape.isNotEmpty() && polyPts.isEmpty()
     private var sizing = false; private var size0 = 0f; private var sizeX = 0f; private var sizeY = 0f; var onSize: () -> Unit = {}
-    override fun onHoverEvent(e: MotionEvent): Boolean { if (isPen(e, 0)) ed.penKeys.motion(PenSig.of(e), e.eventTime, busy); when (e.actionMasked) { MotionEvent.ACTION_HOVER_EXIT -> hovering = false; else -> { hovering = true; hx = e.x; hy = e.y } }; invalidate(); return true }
+    override fun onHoverEvent(e: MotionEvent): Boolean { if (isPen(e, 0)) ed.penKeys.motion(PenSig.of(e), e.eventTime, busy); if (isPen(e, 0) && e.getToolType(0) != MotionEvent.TOOL_TYPE_MOUSE) guard.hover(e.actionMasked != MotionEvent.ACTION_HOVER_EXIT, e.eventTime); when (e.actionMasked) { MotionEvent.ACTION_HOVER_EXIT -> hovering = false; else -> { hovering = true; hx = e.x; hy = e.y } }; invalidate(); return true }
     override fun onGenericMotionEvent(e: MotionEvent): Boolean { if (e.actionMasked == MotionEvent.ACTION_BUTTON_PRESS || e.actionMasked == MotionEvent.ACTION_BUTTON_RELEASE) { if (isPen(e, 0)) ed.penKeys.motion(PenSig.of(e), e.eventTime, busy); return true }; if (e.actionMasked == MotionEvent.ACTION_SCROLL) { val s = e.getAxisValue(MotionEvent.AXIS_VSCROLL); val k = if (s > 0) 1.15f else 1 / 1.15f; scale = (scale * k).coerceIn(.02f, 64f); ox = e.x + (ox - e.x) * k; oy = e.y + (oy - e.y) * k; upd(); return true }; return super.onGenericMotionEvent(e) }
 
     @Suppress("ClickableViewAccessibility")
     /* Toque com 2, 3 ou 4 dedos ao mesmo tempo: conta o quanto cada dedo saiu do lugar, sem somar o tremor, e devolve a vista à posição de antes. */
     private val tap0 = FloatArray(20); private var tapSpread = 0f; private var v0x = 0f; private var v0y = 0f; private var v0s = 1f; private var v0r = 0f
-    private fun spread(e: MotionEvent) { for (i in 0 until e.pointerCount) { val k = e.getPointerId(i) * 2; if (k > 18) continue; if (tap0[k].isNaN()) { tap0[k] = e.getX(i); tap0[k + 1] = e.getY(i) } else tapSpread = maxOf(tapSpread, hypot(e.getX(i) - tap0[k], e.getY(i) - tap0[k + 1])) } }
+    /* A tela só anda depois que um dedo arrasta de verdade. Antes disso, o escorregão de um toque não mexe em nada. */
+    private var moving = false; private var hold = 0f
+    private fun anchor() { tap0.fill(Float.NaN); hold = 0f; moving = false }
+    private fun isTap(ms: Long) = maxN > 1 && !bad && (ms < 500 && tapSpread < dp(18) || ms < 280 && tapSpread < dp(30))
+    private fun spread(e: MotionEvent) { for (i in 0 until e.pointerCount) { val k = e.getPointerId(i) * 2; if (k > 18) continue; if (tap0[k].isNaN()) { tap0[k] = e.getX(i); tap0[k + 1] = e.getY(i) } else { val d = hypot(e.getX(i) - tap0[k], e.getY(i) - tap0[k + 1]); hold = maxOf(hold, d); tapSpread = maxOf(tapSpread, d) } } }
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val pen = isPen(e, e.actionIndex); val a = e.actionMasked
+        if (a != MotionEvent.ACTION_DOWN) { if (e.deviceId != devId) return true }       // resto de um gesto que a caneta já substituiu
+        else { if (!pen && pid >= 0 && !finger1 && e.deviceId != devId) return true; if (pid >= 0 || nav || picking) abandon(e.eventTime) }     // com a caneta riscando, a mão não interrompe
         if (pen && !ed.sawPen && e.getToolType(e.actionIndex) != MotionEvent.TOOL_TYPE_MOUSE) { ed.sawPen = true; ed.savePrefs() }
         if (pen && !finger1 || pen && a == MotionEvent.ACTION_DOWN) { ed.penKeys.motion(PenSig.of(e), e.eventTime, busy); if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) post { if (!busy) ed.penKeys.flush() } }
         when (a) {
             MotionEvent.ACTION_DOWN -> {
-                onDown(); parent.requestDisallowInterceptTouchEvent(true); if (android.os.Build.VERSION.SDK_INT >= 26) requestUnbufferedDispatch(e)
-                cam.stop(); fling = 0; vt?.recycle(); vt = null; dev(e); hovering = false; downT = e.eventTime; maxN = 1; navMoved = 0f; tapSpread = 0f; v0x = ox; v0y = oy; v0s = scale; v0r = rot; for (k in tap0.indices) tap0[k] = Float.NaN; strokeLen = 0f; hx = e.x; hy = e.y; px = e.x; py = e.y; finger1 = !pen; pid = e.getPointerId(0); picking = false; nav = false
-                if (pen) { ed.penKeys.stroke(); if (ed.penKeys.holding(PenKeys.SIZE)) { sizing = true; size0 = ed.brush[P.SIZE]; sizeX = e.x; sizeY = e.y; invalidate(); return true }; down(e, false); return true }
+                guard.on = ed.palmGuard; mute = if (pen) 0 else if (wide(e, 0) || guard.justLifted(e.eventTime)) (if (guard.on) 2 else 0) else if (guard.near(e.eventTime)) 1 else 0; bad = false
+                if (mute == 0) onDown(); parent.requestDisallowInterceptTouchEvent(true); if (android.os.Build.VERSION.SDK_INT >= 26) requestUnbufferedDispatch(e)
+                cam.stop(); fling = 0; vt?.recycle(); vt = null; dev(e); hovering = false; downT = e.eventTime; maxN = 1; navMoved = 0f; tapSpread = 0f; v0x = ox; v0y = oy; v0s = scale; v0r = rot; anchor(); moving = pen; if (!pen) spread(e); strokeLen = 0f; hx = e.x; hy = e.y; px = e.x; py = e.y; finger1 = !pen; pid = e.getPointerId(0); picking = false; nav = false
+                if (pen) { penDown(e, 0); return true }; if (mute > 0) return true
                 val can = ed.fingerDraw == 1 || (ed.fingerDraw == 0 && !ed.sawPen)
                 if (can || !(ed.tool.brush)) down(e, false) else { nav = true; startNav(e) }
                 if (ed.tool.brush || ed.tool.id == "hand") postDelayed(longPress, 480)
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
-                if (!finger1) return true     // palma enquanto a caneta desenha
-                if (pen) { removeCallbacks(longPress); nav = false; return true }
-                removeCallbacks(longPress); maxN = maxOf(maxN, e.pointerCount); spread(e)
+                if (!finger1 && !(pen && pid < 0)) return true     // palma enquanto a caneta desenha
+                val j = e.actionIndex
+                if (pen) { abandon(e.eventTime); mute = 0; finger1 = false; pid = e.getPointerId(j); strokeLen = 0f; hx = e.getX(j); hy = e.getY(j); penDown(e, j); return true }     // a palma chegou antes da caneta: quem manda é a caneta
+                if (guard.on && mute < 2 && wide(e, j)) { abandon(e.eventTime); mute = 2 }; if (mute == 2) return true
+                if (mute == 1) { mute = 0; onDown() }     // dois dedos com a caneta no ar: é gesto da outra mão
+                removeCallbacks(longPress); maxN = maxOf(maxN, e.pointerCount)
+                if (moving) { if (nav && e.eventTime - downT < 150) { ox = v0x; oy = v0y; upd() }; anchor() }; spread(e)     // o outro dedo do mesmo toque chegou um pouco depois
                 if (drawing) { drawing = false; if (strokeLen < dp(40)) ed.cancel() else ed.end() }
                 if (drag != -1 || shape.isNotEmpty()) { drag = -1; if (polyPts.isEmpty()) shape = FloatArray(0) }
                 picking = false; nav = true; startNav(e)
             }
             MotionEvent.ACTION_MOVE -> {
+                if (mute > 0) return true
+                if (guard.on && finger1 && !picking && strokeLen < dp(40) && e.eventTime - downT < 500 && (0 until e.pointerCount).any { wide(e, it) }) { abandon(e.eventTime); mute = 2; return true }     // a palma encosta aos poucos
                 if (sizing) { ed.brush[P.SIZE] = size0 * exp((e.x - sizeX - (e.y - sizeY)) / dp(110)); onSize(); invalidate(); return true }
                 if (picking) { hx = e.x; hy = e.y; pickAt(e.x, e.y); invalidate(); return true }
-                if (nav) { spread(e); navMove(e); return true }
+                if (nav) { spread(e); if (moving) navMove(e) else if (hold >= dp(if (maxN > 1 && e.eventTime - downT < 500) 18 else 8)) { moving = true; removeCallbacks(longPress); startNav(e) }; return true }
                 val i = e.findPointerIndex(pid); if (i < 0) return true
                 strokeLen += hypot(e.getX(i) - hx, e.getY(i) - hy); hx = e.getX(i); hy = e.getY(i); if (strokeLen > dp(8)) removeCallbacks(longPress); drag(e, i)
             }
-            MotionEvent.ACTION_POINTER_UP -> { if (nav) startNav(e, e.actionIndex) else if (e.getPointerId(e.actionIndex) == pid) up(e, e.actionIndex) }
+            MotionEvent.ACTION_POINTER_UP -> { val no = voided(e); bad = bad || no; if (nav) { startNav(e, e.actionIndex); if (moving && finger1) anchor() } else if (e.getPointerId(e.actionIndex) == pid) { if (pen) guard.lift(e.eventTime); if (sizing) { sizing = false; hx = sizeX; hy = sizeY } else if (picking) picking = false else if (no) abandon(e.eventTime) else up(e, e.actionIndex); pid = -1 } }
             MotionEvent.ACTION_UP -> {
-                removeCallbacks(longPress)
-                if (sizing) { sizing = false; hx = sizeX; hy = sizeY } else if (picking) picking = false else if (nav) { nav = false; if (maxN > 1 && e.eventTime - downT < 400 && tapSpread < dp(18)) { ox = v0x; oy = v0y; scale = v0s; rot = v0r; upd(); if (maxN == 2) ed.undo() else if (maxN == 3) ed.redo() else if (maxN == 4) fit() } else vt?.let { it.computeCurrentVelocity(1000); fvx = it.xVelocity; fvy = it.yVelocity; if (hypot(fvx, fvy) > dp(160) && e.eventTime - downT < 4000) { fling = 1; ft = 0L; Choreographer.getInstance().postFrameCallback(flinger) } } } else if (pid >= 0) up(e, 0)
+                removeCallbacks(longPress); if (pen) guard.lift(e.eventTime)
+                if (mute > 0) mute = 0 else if (voided(e)) abandon(e.eventTime) else if (sizing) { sizing = false; hx = sizeX; hy = sizeY } else if (picking) picking = false else if (nav) { nav = false; if (isTap(e.eventTime - downT)) { ox = v0x; oy = v0y; scale = v0s; rot = v0r; upd(); if (maxN == 2) ed.undo() else if (maxN == 3) ed.redo() else if (maxN == 4) fit() } else if (moving) vt?.let { it.computeCurrentVelocity(1000); fvx = it.xVelocity; fvy = it.yVelocity; if (hypot(fvx, fvy) > dp(160) && e.eventTime - downT < 4000) { fling = 1; ft = 0L; Choreographer.getInstance().postFrameCallback(flinger) } } } else if (pid >= 0) up(e, 0)
                 pid = -1; invalidate()
             }
-            MotionEvent.ACTION_CANCEL -> { removeCallbacks(longPress); if (drawing) { ed.cancel(); drawing = false }; nav = false; picking = false; sizing = false; drag = -1; shape = FloatArray(0); invalidate() }
+            MotionEvent.ACTION_CANCEL -> { if (!finger1) guard.lift(e.eventTime); if (sizing) { ed.brush[P.SIZE] = size0; onSize() }; abandon(e.eventTime); mute = 0; pid = -1 }
         }
         return true
     }
@@ -162,19 +190,21 @@ class CanvasView(x: Context, private val ed: Ed) : View(x) {
 
     /** Direção da caneta no desenho, descontando giro e espelho da tela. */
     private fun penDir(o: Float) = (o - rot * PI.toFloat() / 180).let { if (mirror) -it else it }
-    private fun down(e: MotionEvent, erase: Boolean) {
-        val d = doc(e.x, e.y); val x = d[0]; val y = d[1]; sx = x; sy = y; lx = x; ly = y; drag = -1
+    private fun penDown(e: MotionEvent, i: Int) { ed.penKeys.stroke(); if (ed.penKeys.holding(PenKeys.SIZE)) { sizing = true; size0 = ed.brush[P.SIZE]; sizeX = e.getX(i); sizeY = e.getY(i); invalidate() } else down(e, false, i) }
+    private fun down(e: MotionEvent, erase: Boolean, i: Int = 0) {
+        val d = doc(e.getX(i), e.getY(i)); val x = d[0]; val y = d[1]; sx = x; sy = y; lx = x; ly = y; drag = -1
         if (ed.sym.on && near(x, y, ed.sym.cx, ed.sym.cy) && (ed.tool.id == "ruler" || ed.tool.id == "hand")) { drag = 90; return }
         if (ed.tool.brush) {
-            val pen = isPen(e, 0); val mouse = e.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE; val r = ed.ruler; if (r != null && r.on) r.begin(x, y)
-            val pr = press(e.pressure, pen, mouse); onPressure(e.pressure / devMax, pr); drawing = true; ed.begin(x, y, pr, e.getAxisValue(MotionEvent.AXIS_TILT), erase, penDir(e.orientation), e.eventTime); Choreographer.getInstance().postFrameCallback(ticker); return
+            val pen = isPen(e, i); val mouse = e.getToolType(i) == MotionEvent.TOOL_TYPE_MOUSE; val r = ed.ruler; if (r != null && r.on) r.begin(x, y)
+            val p0 = e.getPressure(i); val tl = e.getAxisValue(MotionEvent.AXIS_TILT, i); val o = e.getOrientation(i); steady.level = ed.steady; steady.start(e.getX(i) * mm, e.getY(i) * mm, p0, tl, o, e.eventTime); keep(e.getX(i), e.getY(i), p0, tl, o, e.eventTime)
+            val pr = press(p0, pen, mouse); onPressure(p0 / devMax, pr); drawing = true; ed.begin(x, y, pr, tl, erase, penDir(o), e.eventTime); Choreographer.getInstance().postFrameCallback(ticker); return
         }
         when (ed.tool.id) {
             "move" -> if (ed.flo == null) { val s = ed.subOf(); ed.lift { val f = ed.flo!!; ed.quad = floatArrayOf(f.x.toFloat(), f.y.toFloat(), (f.x + f.w).toFloat(), f.y.toFloat(), (f.x + f.w).toFloat(), (f.y + f.h).toFloat(), f.x.toFloat(), (f.y + f.h).toFloat()); if (s == 3) makeMesh(); q0 = ed.quad.clone(); if (s == 0) { drag = 50; moveQuad(lx - sx, ly - sy); if (pid == -1) { drag = -1; ed.commitFloat() } }; invalidate() } } else grab(x, y)
             "crop" -> { val r = crop ?: floatArrayOf(0f, 0f, ed.w.toFloat(), ed.h.toFloat()).also { crop = it; onCrop() }; drag = (0..7).firstOrNull { val h = cropH(r, it); near(x, y, h[0], h[1]) } ?: if (x > r[0] && x < r[2] && y > r[1] && y < r[3]) 20 else -1 }
             "ruler" -> { val r = ed.ruler; if (r != null) drag = (r.p.indices step 2).firstOrNull { near(x, y, r.p[it], r.p[it + 1]) } ?: -1 }
-            "pick" -> { picking = true; pickAt(e.x, e.y) }
-            "hand" -> { px = e.x; py = e.y; if (ed.subOf() == 0) { nav = true; startNav(e) } }
+            "pick" -> { fg0 = ed.fg; tr0 = ed.transparent; picking = true; pickAt(e.getX(i), e.getY(i)) }
+            "hand" -> { px = e.getX(i); py = e.getY(i); if (ed.subOf() == 0) { nav = true; startNav(e) } }
         }
         invalidate()
     }
@@ -188,11 +218,14 @@ class CanvasView(x: Context, private val ed: Ed) : View(x) {
     }
     private fun moveQuad(dx: Float, dy: Float) { val t = ed.mesh ?: ed.quad; for (i in t.indices) t[i] = q0[i] + round(if (i % 2 == 0) dx else dy) }
 
+    private fun keep(x: Float, y: Float, p: Float, t: Float, o: Float, tm: Long) { raw[0] = x; raw[1] = y; raw[2] = p; raw[3] = t; raw[4] = o; rawT = tm }
+    /** Leva uma amostra (em pontos da tela) ao pincel, passando pela régua. */
+    private fun paint(x: Float, y: Float, p: Float, t: Float, o: Float, tm: Long, pen: Boolean, mouse: Boolean) { val r = ed.ruler; val d = doc(x, y); var a = d[0]; var b = d[1]; if (r != null && r.on) { val q = r.snap(a, b) ?: return; a = q[0]; b = q[1] }; ed.move(a, b, press(p, pen, mouse), t, penDir(o), tm) }
     private fun drag(e: MotionEvent, i: Int) {
         if (drawing) {
             // todas as amostras intermediárias da caneta, na ordem, com a pressão de cada uma
-            val pen = isPen(e, i); val mouse = e.getToolType(i) == MotionEvent.TOOL_TYPE_MOUSE; val r = ed.ruler
-            fun s(x: Float, y: Float, p: Float, t: Float, o: Float, tm: Long) { val d = doc(x, y); var a = d[0]; var b = d[1]; if (r != null && r.on) { val q = r.snap(a, b) ?: return; a = q[0]; b = q[1] }; ed.move(a, b, press(p, pen, mouse), t, penDir(o), tm) }
+            val pen = isPen(e, i); val mouse = e.getToolType(i) == MotionEvent.TOOL_TYPE_MOUSE
+            fun s(x: Float, y: Float, p: Float, t: Float, o: Float, tm: Long) { keep(x, y, p, t, o, tm); steady.add(x * mm, y * mm, p, t, o, tm); paint(steady.x / mm, steady.y / mm, steady.p, steady.tilt, steady.ori, tm, pen, mouse) }
             for (k in 0 until e.historySize) s(e.getHistoricalX(i, k), e.getHistoricalY(i, k), e.getHistoricalPressure(i, k), e.getHistoricalAxisValue(MotionEvent.AXIS_TILT, i, k), e.getHistoricalOrientation(i, k), e.getHistoricalEventTime(k))
             s(e.getX(i), e.getY(i), e.getPressure(i), e.getAxisValue(MotionEvent.AXIS_TILT, i), e.getOrientation(i), e.eventTime); onPressure(e.getPressure(i) / devMax, press(e.getPressure(i), pen, mouse)); ed.pump(); return
         }
@@ -233,7 +266,8 @@ class CanvasView(x: Context, private val ed: Ed) : View(x) {
     private fun curve(b: FloatArray, x: Float, y: Float): FloatArray { val cx = 2 * x - (b[0] + b[2]) / 2; val cy = 2 * y - (b[1] + b[3]) / 2; return FloatArray(82) { val t = it / 2 / 40f; val u = 1 - t; if (it % 2 == 0) u * u * b[0] + 2 * u * t * cx + t * t * b[2] else u * u * b[1] + 2 * u * t * cy + t * t * b[3] } }
 
     private fun up(e: MotionEvent, i: Int) {
-        if (drawing) { drawing = false; if (e.actionMasked != MotionEvent.ACTION_CANCEL) ed.end(); invalidate(); return }
+        if (drawing) { drawing = false; if (steady.level > 0) paint(raw[0], raw[1], raw[2], raw[3], raw[4], rawT, isPen(e, i), e.getToolType(i) == MotionEvent.TOOL_TYPE_MOUSE)     // a linha termina exatamente onde a caneta saiu
+            if (e.actionMasked != MotionEvent.ACTION_CANCEL) ed.end(); invalidate(); return }
         val s = shape; shape = FloatArray(0); val d = doc(e.getX(i), e.getY(i)); val x = d[0]; val y = d[1]; val tap = hypot(x - sx, y - sy) < d2(dp(5).toFloat())
         val big = s.size >= 4 && !tap
         when (ed.tool.id) {

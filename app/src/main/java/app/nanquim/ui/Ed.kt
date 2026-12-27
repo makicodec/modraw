@@ -74,6 +74,8 @@ class Ed(val x: Context, val file: File, var title: String) {
     var editMask = false; var eraserMode = false
     var pen = PenCurve.decode(prefs.getString("pen", null))
     var fingerDraw = prefs.getInt("finger", 0)     // 0 automático 1 sempre 2 nunca
+    /** Firmeza do sensor (0 desligada a 3 forte) e proteção contra a palma da mão. */
+    var steady = prefs.getInt("steady", 1); var palmGuard = prefs.getBoolean("palm", true)
     var sawPen = prefs.getBoolean("sawPen", false)
     private class ToolState(val tool: Tool, val last: String, val brush: Int, val erase: Boolean, val transp: Boolean)
     /** Funções de uma vez só (menus, painéis, desfazer…) ficam com a tela, que conhece os menus. */
@@ -96,11 +98,13 @@ class Ed(val x: Context, val file: File, var title: String) {
         if (s != null) s.split('\n').filter { it.isNotBlank() }.mapTo(brushes) { Brush.decode(it) } else brushes.addAll(Presets.all())
         if (brushes.isEmpty()) brushes.addAll(Presets.all())
         if (prefs.getInt("krita", 0) < 1) { val have = brushes.map { it.cat + it.name }.toSet(); brushes.addAll(Presets.krita().filter { it.cat + it.name !in have }); prefs.edit().putInt("krita", 1).apply(); savePrefs() }
+        // lápis novos chegam também a quem já tinha o app; o que foi renomeado ou excluído depois não volta
+        if (prefs.getInt("lapis", 0) < 1) { val have = brushes.map { it.cat + it.name }.toSet(); brushes.addAll(brushes.indexOfLast { it.cat == "Lápis" } + 1, Presets.pencils().filter { it.cat + it.name !in have }); prefs.edit().putInt("lapis", 1).apply(); savePrefs() }
         (prefs.getString("palette", null)?.split(',')?.mapNotNull { it.toIntOrNull() } ?: listOf()).let { palette.addAll(it) }
         (prefs.getString("grads", null)?.split('\n')?.mapNotNull { Grad.decode(it) } ?: Grad.defaults()).let { grads.addAll(it) }
         fg = prefs.getInt("fg", fg); bg = prefs.getInt("bg", bg)
     }
-    fun savePrefs() { prefs.edit().putString("brushes", brushes.joinToString("\n") { it.encode() }).putString("palette", palette.joinToString(",")).putString("pen", pen.encode()).putString("grads", grads.joinToString("\n") { it.encode() }).putInt("gradSel", gradSel).putInt("pickShape", pickShape).putInt("palSel", palSel).putInt("fg", fg).putInt("bg", bg).putInt("finger", fingerDraw).putBoolean("sawPen", sawPen).putString("penkeys", penKeys.encode()).apply() }
+    fun savePrefs() { prefs.edit().putString("brushes", brushes.joinToString("\n") { it.encode() }).putString("palette", palette.joinToString(",")).putString("pen", pen.encode()).putString("grads", grads.joinToString("\n") { it.encode() }).putInt("gradSel", gradSel).putInt("pickShape", pickShape).putInt("palSel", palSel).putInt("fg", fg).putInt("bg", bg).putInt("finger", fingerDraw).putBoolean("sawPen", sawPen).putInt("steady", steady).putBoolean("palm", palmGuard).putString("penkeys", penKeys.encode()).apply() }
 
     /** Traz pincéis .sut do Clip Studio; importar de novo o mesmo arquivo só o atualiza. */
     fun importSut(files: List<() -> ByteArray>, then: (List<Brush>, List<String>) -> Unit) = work(true, {
@@ -290,6 +294,8 @@ class Ed(val x: Context, val file: File, var title: String) {
         val l = d.cur ?: return@op; if (l.kind != Kind.VECTOR) { say("Selecione uma camada vetorial"); return@op }
         free(d, l); when (s) { 0 -> Vec.eraseToCross(l, x, y, r); 1 -> Vec.eraseWhole(l, x, y, r); else -> { val i = Vec.hit(l, x, y, r); if (i < 0) return@op; val k = l.strokes[i]; val nk = when (s) { 2 -> k.with(width = k.width * 1.25f); 3 -> k.with(width = k.width * .8f); 4 -> k.with(color = c); else -> k.with(pts = Vec.simplify(k.pts, 2f)) }; l.strokes = l.strokes.toMutableList().also { it[i] = nk } } }
         Vec.render(l, w, h) } }
+    /** Devolve a cor de antes; entra na fila para valer depois de um conta-gotas ainda em andamento. */
+    fun unpick(c: Int, t: Boolean) = work(false, {}) { fg = c; transparent = t; onColor() }
     fun pick(x: Int, y: Int, cur: Boolean) { if (x < 0 || y < 0 || x >= w || y >= h) return; work(false, { if (cur) doc.cur?.px?.get(x, y) ?: 0 else doc.renderTile(x / TS, y / TS)[y % TS * TS + x % TS] }) { c -> if (c ushr 24 > 0) color(unpremul(c)) } }
 
     /* ---------- mover / transformar ---------- */

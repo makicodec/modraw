@@ -1,3 +1,5 @@
-Pincéis do Krita: 113, separados por letra
-Importar pincéis do Clip Studio (.sut)
-Atualizar o app por um botão
+Desfazer com dois dedos não arrasta mais a tela
+17 lápis novos: grafite de 4H a 8B, esboço, sombra e cor
+Nos lápis novos, deitar a caneta serve para sombrear
+Firmeza do sensor: menos tremor nos traços lentos (menu Caneta)
+Proteção contra a palma da mão (menu Caneta)

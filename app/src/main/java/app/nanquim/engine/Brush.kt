@@ -29,6 +29,8 @@ enum class P(val label: String, val min: Float, val max: Float, val def: Float, 
     GAMMA("Curva de pressão", 25f, 400f, 100f, "Caneta"),
     VSIZE("Velocidade → tamanho", -100f, 100f, 0f, "Caneta"),
     TILT("Inclinação → tamanho", 0f, 300f, 0f, "Caneta"),
+    TSOFT("Inclinação → clareza", 0f, 100f, 0f, "Caneta"),
+    TMIN("Inclinação a partir de", 0f, 55f, 0f, "Caneta", "°"),
     JSIZE("Variação de tamanho", 0f, 100f, 0f, "Dispersão"),
     JANGLE("Variação de ângulo", 0f, 100f, 0f, "Dispersão"),
     JOPAC("Variação de opacidade", 0f, 100f, 0f, "Dispersão"),
@@ -291,9 +293,11 @@ class Stroker(private val wr: Writer, brush: Brush, private val color: Int, priv
     private fun dia(p: Float): Float {
         var s = b[P.SIZE] * (1 - b[P.PSIZE] / 100f * (1 - press(p)))
         if (b[P.VSIZE] != 0f) { val q = (speed / 40f).coerceIn(0f, 1f); s *= if (b[P.VSIZE] < 0) 1 + b[P.VSIZE] / 100f * q * .85f else 1 - b[P.VSIZE] / 100f * (1 - q) * .85f }
-        if (b[P.TILT] > 0) s *= 1 + b[P.TILT] / 100f * (tilt / 1.2f).coerceIn(0f, 1f)
+        if (b[P.TILT] > 0) s *= 1 + b[P.TILT] / 100f * lean()
         return maxOf(.3f, s * taper(dist))
     }
+    /** Quanto a caneta está deitada, de 0 a 1. Com "a partir de", a posição normal de escrever não conta (a maioria das canetas mede até 60°). */
+    private fun lean(): Float { val m = b[P.TMIN] * PI.toFloat() / 180; return (if (m > 0) (tilt - m) / (1.0471976f - m) else tilt / 1.2f).coerceIn(0f, 1f) }
     private fun taper(dist: Float): Float { var s = 1f
         if (b[P.TIN] > 0 && dist < b[P.TIN]) s *= .04f + .96f * sin(dist / b[P.TIN] * PI.toFloat() / 2)
         if (total >= 0 && b[P.TOUT] > 0) { val q = total - dist; if (q < b[P.TOUT]) s *= .04f + .96f * sin(maxOf(0f, q) / b[P.TOUT] * PI.toFloat() / 2) }
@@ -310,7 +314,7 @@ class Stroker(private val wr: Writer, brush: Brush, private val color: Int, priv
             var x = x0; var y = y0
             if (b[P.SCATTER] > 0) { val a = rnd.nextFloat() * 6.2832f; val q = sqrt(rnd.nextFloat()) * b[P.SCATTER] / 100f * b[P.SIZE] * .5f * (if (b[P.PSIZE] > 0) .4f + .6f * p else 1f); x += cos(a) * q; y += sin(a) * q }
             val ang = b[P.ANGLE] * PI.toFloat() / 180 + (if (b.follow) dir else 0f) + j() * b[P.JANGLE] / 100f * PI.toFloat()
-            val al = (1 - b[P.POPAC] / 100f * (1 - p)) * (1 - b[P.JOPAC] / 100f * rnd.nextFloat())
+            val al = (1 - b[P.POPAC] / 100f * (1 - p)) * (if (b[P.TSOFT] > 0) 1 - b[P.TSOFT] / 100f * lean() else 1f) * (1 - b[P.JOPAC] / 100f * rnd.nextFloat())
             val fl = b[P.FLOW] / 100f * (1 - b[P.PFLOW] / 100f * (1 - p))
             var col = color
             if (jitterCol) {
@@ -588,7 +592,31 @@ object Presets {
         this[P.OPACITY] = p.x("OpacityValue", 1f) * 100; this[P.FLOW] = p.x("FlowValue", 1f) * 100; if (p.op == "colorsmudge" || p.op == "deformbrush") this[P.OPACITY] = 100f
         if (p.comp == "erase") erase = true; mode = when (p.comp) { "add", "linear_dodge" -> Mode.ADD; "multiply" -> Mode.MULTIPLY; "dodge" -> Mode.DODGE; "lighten" -> Mode.LIGHTEN; "overlay" -> Mode.OVERLAY; "color" -> Mode.COLOR; "burn" -> Mode.BURN; "darken" -> Mode.DARKEN; "screen" -> Mode.SCREEN; "luminize" -> Mode.LUM; else -> Mode.NORMAL } }
     private fun b(cat: String, name: String, f: Brush.() -> Unit) = Brush(name, cat).apply(f)
-    fun all(): List<Brush> = listOf(
+    fun all(): List<Brush> = base().let { l -> val i = l.indexOfLast { it.cat == "Lápis" } + 1; l.take(i) + pencils() + l.drop(i) }
+    /** Um lápis: ponta, dureza da borda, cobertura e grão. Deitar a caneta, a partir de 35°, alarga e clareia. */
+    private fun pencil(name: String, size: Float, psize: Float, opac: Float, popac: Float, flow: Float, hard: Float, grain: Float, scale: Float = 100f, tex: Int = 1, tilt: Float = 200f, soft: Float = 45f, f: Brush.() -> Unit = {}) = b("Lápis", name) {
+        this[P.SIZE] = size; this[P.PSIZE] = psize; this[P.OPACITY] = opac; this[P.POPAC] = popac; this[P.FLOW] = flow; this[P.HARD] = hard; this[P.TEXSTR] = grain; this[P.TEXSCALE] = scale; this.tex = tex; this[P.TILT] = tilt; this[P.TSOFT] = soft; this[P.TMIN] = 35f; f() }
+    /** Lápis novos: graduações do grafite, tipos de esboço, sombra e cor. */
+    fun pencils(): List<Brush> = listOf(
+        pencil("Lápis 4H", 4f, 15f, 45f, 70f, 55f, 80f, 45f, 70f),
+        pencil("Lápis 2H", 5f, 25f, 62f, 75f, 60f, 75f, 50f, 80f),
+        pencil("Lápis 2B", 9f, 45f, 100f, 80f, 82f, 58f, 56f),
+        pencil("Lápis 4B", 12f, 50f, 100f, 70f, 90f, 50f, 54f, 110f),
+        pencil("Lápis 8B", 20f, 55f, 100f, 55f, 86f, 55f, 42f, 125f),
+        pencil("Lápis real", 8f, 70f, 92f, 80f, 75f, 60f, 72f, 90f) { this[P.JOPAC] = 18f; this[P.JSIZE] = 10f },
+        pencil("Lápis de rascunho", 16f, 65f, 85f, 85f, 60f, 40f, 82f, 120f) { this[P.JOPAC] = 30f; this[P.JSIZE] = 20f },
+        pencil("Lápis afinado", 10f, 90f, 95f, 60f, 80f, 65f, 60f, 90f) { this[P.TIN] = 35f; this[P.TOUT] = 60f },
+        pencil("Lápis de design", 6f, 30f, 95f, 65f, 85f, 75f, 40f, 80f) { this[P.STAB] = 18f },
+        pencil("Lapiseira 0,3", 2f, 10f, 90f, 55f, 90f, 90f, 22f, 70f, tilt = 0f, soft = 0f),
+        pencil("Lápis deitado", 60f, 25f, 60f, 90f, 35f, 15f, 78f, 130f, tilt = 60f, soft = 20f) { this[P.SPACING] = 6f },
+        pencil("Grafite em barra", 44f, 15f, 85f, 85f, 55f, 80f, 75f, 150f, tilt = 60f, soft = 20f) { this.tip = 1; this[P.ROUND] = 35f; this[P.ANGLE] = 30f; this[P.SPACING] = 5f },
+        pencil("Lápis de cor", 10f, 35f, 80f, 75f, 60f, 60f, 74f, 110f) { this[P.JVAL] = 3f },
+        pencil("Lápis de cor macio", 18f, 40f, 90f, 70f, 70f, 35f, 58f, 140f) { this[P.JVAL] = 3f },
+        pencil("Lápis aquarelável", 16f, 45f, 70f, 70f, 60f, 50f, 40f, 130f, tex = 3) { this[P.EDGE] = 45f; this.mode = Mode.MULTIPLY },
+        pencil("Lápis carvão", 15f, 60f, 100f, 65f, 85f, 45f, 82f, 120f, tex = 4) { this[P.JOPAC] = 20f },
+        pencil("Lápis dermatográfico", 14f, 30f, 95f, 45f, 90f, 80f, 55f, 160f, tex = 4)
+    )
+    private fun base(): List<Brush> = listOf(
         b("Caneta", "Caneta G") { this[P.SIZE] = 10f; this[P.PSIZE] = 95f; this[P.GAMMA] = 80f; this[P.STAB] = 15f; this[P.SPACING] = 5f },
         b("Caneta", "Caneta Maru") { this[P.SIZE] = 6f; this[P.PSIZE] = 80f; this[P.STAB] = 15f; this[P.SPACING] = 5f; this[P.TIN] = 20f; this[P.TOUT] = 20f },
         b("Caneta", "Nanquim técnico") { this[P.SIZE] = 5f; this[P.STAB] = 20f; this[P.SPACING] = 6f },

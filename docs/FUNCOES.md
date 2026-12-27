@@ -2,13 +2,16 @@
 
 Sim = funciona. Parte = existe de forma mais simples. Não = ainda não existe.
 
-| Função | Clip Studio | Krita | Modraw 0.2 |
+| Função | Clip Studio | Krita | Modraw 0.4 |
 |---|---|---|---|
 | **Caneta** | | | |
 | Curva de pressão com calibração | sim | sim | Sim, com teste na tela |
 | Pressão, inclinação, direção e velocidade no pincel | sim | sim | Sim |
 | Botões da caneta configuráveis | sim | sim | Sim, dois botões (padrão: borracha) |
+| Firmeza do sensor (tira o tremor em traços lentos) | parte | parte | Sim, em três níveis |
+| Proteção contra a palma da mão | sim | sim | Sim, pode ser desligada |
 | Estabilizador | sim | sim | Sim: amostras, atraso (corda), suavização e pressão |
+| Deitar a caneta para sombrear | sim | sim | Sim, nos lápis novos |
 | Entrada e saída afinadas | sim | parte | Sim |
 | **Pincéis** | | | |
 | Pincéis prontos | sim | sim | Sim: os próprios do app e 113 do Krita |
@@ -57,4 +60,4 @@ Sim = funciona. Parte = existe de forma mais simples. Não = ainda não existe.
 | Gravar o processo em vídeo | sim | sim | Não |
 | **App** | | | |
 | Tutorial por toque, tema matchá, rotação da tela | não | não | Sim |
-| Atualizar por um botão | sim | parte | Pronto no app; falta o endereço no GitHub |
+| Atualizar por um botão | sim | parte | Sim |

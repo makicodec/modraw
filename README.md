@@ -22,6 +22,7 @@ No Windows, troque `./gradlew` por `gradlew.bat`.
 - `app/src/test/java/SutTest.kt`: importa pincéis `.sut` e desenha com cada um.
 - `app/src/test/java/EngineTest.kt`: motor (estabilizador, pressão, camadas, arquivos, filtros).
 - `app/src/test/java/PenKeysTest.kt`: botões da caneta.
+- `app/src/test/java/SensorTest.kt`: firmeza do sensor (tremor e atraso), proteção contra a palma e lápis.
 - `app/src/test/robo/Shots.kt`: roda o app num Android simulado (Robolectric), desenha com caneta simulada e tira fotos.
 
 ## Créditos

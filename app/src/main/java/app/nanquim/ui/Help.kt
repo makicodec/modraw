@@ -135,6 +135,8 @@ Pressão → opacidade|Quanto a força deixa a cor mais cheia.|Arraste para aume
 Pressão → fluxo|Quanto a força aumenta a tinta.|Arraste para aumentar.
 Curva de pressão|Deixa este pincel mais sensível ou mais firme.|O ajuste geral da caneta fica em Pressão da caneta.
 Velocidade → tamanho|Traço rápido fica mais fino ou mais grosso.|Arraste a partir do zero.
+Inclinação → clareza|Deitar a caneta deixa o traço mais claro, como a lateral do grafite.|Aumente para sombrear de leve com a caneta deitada.
+Inclinação a partir de|Ângulo em que a inclinação começa a valer.|Com 35°, a posição normal de escrever não muda o traço.
 Inclinação → tamanho|Deitar a caneta engrossa o traço.|Arraste para aumentar, se a caneta informar inclinação.
 Dispersão|Espalha e varia os carimbos do pincel.|Abra o grupo e ajuste.
 Variação de tamanho|Cada carimbo sai com um tamanho.|Arraste para variar mais.
@@ -171,6 +173,23 @@ Pixel (sem suavização)|Traço sem borda macia, para pixel art.|Use 1 px e apro
 Marcador|Caneta marca-texto que não acumula no mesmo traço.|Pinte áreas de uma vez só.
 Lápis HB|Lápis comum, para esboço.|Incline a mão e pressione de leve.
 Lápis 6B|Lápis macio e escuro.|Bom para sombra.
+Lápis 4H|Grafite bem duro, fino e claro.|Bom para as primeiras linhas, que somem depois.
+Lápis 2H|Grafite duro, limpo e claro.|Bom para construção e detalhes leves.
+Lápis 2B|Grafite um pouco macio, para uso geral.|Bom para esboço e contorno. Deite a caneta para sombrear.
+Lápis 4B|Grafite macio e escuro.|Bom para sombra e traço solto.
+Lápis 8B|Grafite muito macio, quase preto.|Bom para os tons mais fortes.
+Lápis real|Imita o lápis no papel: a força muda grossura e tom.|Varie a força da mão no mesmo traço.
+Lápis de rascunho|Traço largo e áspero.|Bom para achar a forma sem se prender a detalhes.
+Lápis afinado|Traço que começa e termina fino.|Risque rápido. Bom para cabelo e cílios.
+Lápis de design|Linha limpa e firme, com pouco grão.|Bom para objetos, roupas e linha final a lápis.
+Lapiseira 0,3|A linha mais fina, quase sem variação.|Bom para detalhes pequenos.
+Lápis deitado|Mancha larga e clara, como a lateral do grafite.|Bom para sombrear áreas grandes. Passe em camadas.
+Grafite em barra|Bastão de grafite, com ponta chata.|A grossura muda com a direção do traço.
+Lápis de cor|Cor com o grão do papel aparecendo.|Escolha a cor e passe em camadas.
+Lápis de cor macio|Cor cheia e cremosa, com menos grão.|Pressione para cobrir o papel.
+Lápis aquarelável|Cor transparente que escurece nas bordas.|Pinte por cima de outra cor para misturar.
+Lápis carvão|Preto fosco e muito granulado.|Bom para sombra dramática e retrato.
+Lápis dermatográfico|Traço grosso e ceroso.|Bom para marcar e fazer esboços fortes.
 Lapiseira|Traço fino e uniforme.|Bom para esboço limpo.
 Carvão|Traço largo e granulado.|Bom para manchas de sombra.
 Giz pastel|Pó colorido sobre papel.|Passe em camadas.
@@ -335,6 +354,14 @@ Grade|Linhas de apoio sobre o desenho.|Escolha a distância. A grade não é exp
 Tema de cores|Muda as cores do app.|Escolha um dos temas.
 Pressão e calibração|Ajusta a caneta para a força da sua mão.|Toque em “Calibrar com a minha mão”.
 Desenhar com o dedo|Define se o dedo desenha ou só move a tela.|No automático, o dedo para de desenhar quando a caneta é usada.
+Firmeza do sensor|Tira o tremor da tela em traços lentos, sem atrasar os rápidos.|Comece com a leve. Use a forte se a linha lenta sair ondulada.
+Sem firmeza|O traço puro da caneta, sem nenhum ajuste.|Toque uma vez. Dá para voltar quando quiser.
+Firmeza leve|Tira só o tremor miúdo do sensor.|É a escolha de quem quer precisão.
+Firmeza média|Firma mais os traços lentos.|Boa para contorno feito com calma.
+Firmeza forte|Firma bastante os traços lentos.|Boa se a linha lenta sai ondulada.
+Proteção ligada|A mão apoiada não atrapalha o desenho.|Toque uma vez.
+Proteção desligada|Todo toque vale, mesmo com a caneta perto.|Toque uma vez.
+Proteção contra a palma|Evita que a mão apoiada mova a tela, pegue cores ou desfaça.|Deixe ligada para desenhar com a mão na tela. Desligue se algum toque de dedo não for aceito.
 Botões da caneta|Escolhe o que cada botão da caneta faz.|Toque na função e escolha outra. O padrão é borracha embaixo e conta-gotas em cima.
 Fechar|Fecha esta janela.|Toque uma vez. Os ajustes já feitos ficam valendo.
 Aplicar|Confirma a mudança que está na prévia.|Toque quando gostar do resultado.
