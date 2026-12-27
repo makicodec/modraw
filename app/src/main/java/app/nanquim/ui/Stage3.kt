@@ -1,0 +1,99 @@
+package app.nanquim.ui
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.opengl.GLES30.*
+import android.opengl.GLSurfaceView
+import android.view.*
+import app.nanquim.engine.*
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import javax.microedition.khronos.egl.*
+import javax.microedition.khronos.opengles.GL10
+import kotlin.math.*
+
+/** O que a placa de vídeo precisa para um quadro. Calculado na tela principal e entregue pronto. */
+class Shot3(m: Mesh3, s: Scene3, asp: Float, val fine: Boolean) {
+    val view = s.cam.view(m, asp); val dir = s.lamp.dir(); val power = s.lamp.power; val hard = s.lamp.hard; val soft = s.lamp.soft; val map: FloatArray; val range: Float; val depth: Float; val blur: Float
+    init { val (q, r) = s.lamp.map(m, view, asp); map = q; range = r; val d = sqrt((0 until 3).sumOf { (m.hi[it] - m.lo[it]).toDouble().pow(2) }).toFloat() * 1.02f; depth = 1 / d; val big = min(d, .6f); blur = big * (.075f * (1 - hard).pow(1.6f) + .003f) }
+}
+
+/** Desenha o modelo com OpenGL ES 3, sem biblioteca. Um passe faz o mapa de sombra da luz principal, outro pinta. */
+class Stage3(private val fail: (String) -> Unit) : GLSurfaceView.Renderer {
+    @Volatile var mesh: Mesh3? = null; @Volatile var shot: Shot3? = null; @Volatile var back = 0
+    private var on: Mesh3? = null; private var vao = 0; private var bufs = IntArray(2); private var n = 0; private var paint = 0; private var dark = 0; private var sfbo = 0; private var stex = 0; private var size = 0; private var w = 1; private var h = 1; private var ready = false
+    /** Aparelho mais lento: menos amostras na sombra enquanto o modelo se move. A imagem parada continua na melhor qualidade. */
+    private var level = 0; private var last = 0L; private var sum = 0L; private var count = 0; val pace get() = level
+    private val vs = "#version 300 es\nlayout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec4 c; uniform mat4 uV,uP; uniform vec4 uC; out vec3 vp,vn,vc; void main(){ vec4 q=uV*vec4(p,1.); vp=q.xyz; vn=mat3(uV)*n; vc=uC.a>.5?uC.rgb:min(pow(c.rgb,vec3(2.2))*1.55,vec3(1.)); gl_Position=uP*q; }"
+    private val fs = """#version 300 es
+precision highp float; precision highp sampler2DShadow;
+in vec3 vp,vn,vc; out vec4 o; uniform vec3 uL; uniform vec4 uI; uniform mat4 uS; uniform vec4 uB; uniform int uN; uniform sampler2DShadow uM;
+void main(){ vec3 N=normalize(vn); if(!gl_FrontFacing) N=-N; vec3 V=normalize(-vp); float d=dot(N,uL); float w=(1.-uI.y)*.12; float k=max((d+w)/(1.+w),0.); k=pow(k,1.+w); float sh=1.;
+ if(k>0.){ vec3 q=(uS*vec4(vp+N*uB.w,1.)).xyz; vec3 g=mat3(uS)*N; g.z=min(g.z,-uB.z*.15); float a=6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); sh=0.;
+  for(int i=0;i<uN;i++){ float r=sqrt((float(i)+.5)/float(uN)); float t=a+float(i)*2.3999632; vec2 e=vec2(cos(t),sin(t))*r*uB.x; sh+=texture(uM,vec3(q.xy+e,q.z-uB.y*dot(e,g.xy)/g.z-uB.z*.0012)); }
+  sh/=float(uN); }
+ vec3 H=normalize(uL+V); float s=pow(max(dot(N,H),0.),mix(10.,34.,uI.y))*.07*step(0.,d); float amb=uI.z*(.72+.34*N.y)*(.62+.5*max(dot(N,V),0.));
+ vec3 c=vc*(amb+uI.x*k*sh)+uI.x*s*sh; c=mix(c,1.-exp(-(c-.7)/.3)*.3,step(.7,c)); o=vec4(mix(12.92*c,1.055*pow(max(c,1e-5),vec3(1./2.4))-.055,step(.0031308,c)),1.); }"""
+    private val vd = "#version 300 es\nlayout(location=0) in vec3 p; uniform mat4 uV,uS; void main(){ gl_Position=vec4((uS*(uV*vec4(p,1.))).xyz*2.-1.,1.); }"
+    private val fd = "#version 300 es\nprecision mediump float; void main(){}"
+
+    override fun onSurfaceCreated(g: GL10?, c: EGLConfig?) { on = null; ready = false; size = 0; vao = 0; sfbo = 0; stex = 0; last = 0
+        try { paint = program(vs, fs); dark = program(vd, fd); ready = true } catch (e: IllegalStateException) { fail(e.message ?: "erro") } }
+    private fun program(v: String, f: String): Int { val p = glCreateProgram(); for ((t, s) in listOf(GL_VERTEX_SHADER to v, GL_FRAGMENT_SHADER to f)) { val i = glCreateShader(t); glShaderSource(i, s); glCompileShader(i); val r = IntArray(1); glGetShaderiv(i, GL_COMPILE_STATUS, r, 0); check(r[0] != 0) { "sombreador: " + glGetShaderInfoLog(i) }; glAttachShader(p, i); glDeleteShader(i) }; glLinkProgram(p); val r = IntArray(1); glGetProgramiv(p, GL_LINK_STATUS, r, 0); check(r[0] != 0) { "sombreador: " + glGetProgramInfoLog(p) }; return p }
+    override fun onSurfaceChanged(g: GL10?, a: Int, b: Int) { w = max(1, a); h = max(1, b) }
+    private fun upload(m: Mesh3) { if (vao == 0) { val v = IntArray(1); glGenVertexArrays(1, v, 0); vao = v[0]; glGenBuffers(2, bufs, 0) }; val nv = m.pos.size / 3; val b = ByteBuffer.allocateDirect(nv * 20).order(ByteOrder.nativeOrder())
+        for (i in 0 until nv) { for (c in 0 until 3) b.putFloat(m.pos[i * 3 + c]); for (c in 0 until 3) b.put((m.nor[i * 3 + c] * 127).roundToInt().toByte()); b.put(0); if (m.col != null) b.put(m.col, i * 4, 4) else b.putInt(-1) }; b.position(0)
+        val x = ByteBuffer.allocateDirect(m.idx.size * 4).order(ByteOrder.nativeOrder()); x.asIntBuffer().put(m.idx); glBindVertexArray(vao); glBindBuffer(GL_ARRAY_BUFFER, bufs[0]); glBufferData(GL_ARRAY_BUFFER, b.capacity(), b, GL_STATIC_DRAW); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, bufs[1]); glBufferData(GL_ELEMENT_ARRAY_BUFFER, x.capacity(), x, GL_STATIC_DRAW)
+        glEnableVertexAttribArray(0); glVertexAttribPointer(0, 3, GL_FLOAT, false, 20, 0); glEnableVertexAttribArray(1); glVertexAttribPointer(1, 3, GL_BYTE, true, 20, 12); glEnableVertexAttribArray(2); glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, true, 20, 16); glBindVertexArray(0); n = m.idx.size; on = m }
+    private fun shadow(want: Int) { if (size == want) return; size = want; if (stex != 0) { glDeleteTextures(1, intArrayOf(stex), 0); glDeleteFramebuffers(1, intArrayOf(sfbo), 0) }; val i = IntArray(1); glGenTextures(1, i, 0); stex = i[0]; glBindTexture(GL_TEXTURE_2D, stex); glTexStorage2D(GL_TEXTURE_2D, 1, GL_DEPTH_COMPONENT24, want, want)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL)
+        glGenFramebuffers(1, i, 0); sfbo = i[0]; glBindFramebuffer(GL_FRAMEBUFFER, sfbo); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, stex, 0); glDrawBuffers(1, intArrayOf(GL_NONE), 0); glReadBuffer(GL_NONE) }
+    override fun onDrawFrame(g: GL10?) { val s = shot; val m = mesh; if (s != null && !s.fine) { val t = System.nanoTime(); val d = t - last; last = t; if (d < 120_000_000) { sum += d; if (++count == 14) { if (sum / count > 25_000_000 && level < 2) level++; sum = 0; count = 0 } } }; draw(m, s, 0, w, h) }
+    private fun draw(m: Mesh3?, s: Shot3?, fbo: Int, w: Int, h: Int) { val go = ready && m != null && s != null
+        if (go) { if (on !== m) upload(m!!); shadow(if (s!!.fine || level == 0) 2048 else 1024); glBindVertexArray(vao); glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDisable(GL_CULL_FACE); glDisable(GL_BLEND)
+            glBindFramebuffer(GL_FRAMEBUFFER, sfbo); glViewport(0, 0, size, size); glClear(GL_DEPTH_BUFFER_BIT); glUseProgram(dark); mat(dark, "uV", s.view.v); mat(dark, "uS", s.map); glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(1.5f, 3f); glDrawElements(GL_TRIANGLES, n, GL_UNSIGNED_INT, 0); glDisable(GL_POLYGON_OFFSET_FILL) }
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo); glViewport(0, 0, w, h); glClearColor((back shr 16 and 255) / 255f, (back shr 8 and 255) / 255f, (back and 255) / 255f, 1f); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT); if (!go) return; s!!
+        fun at(k: String) = glGetUniformLocation(paint, k)
+        glUseProgram(paint); mat(paint, "uV", s.view.v); mat(paint, "uP", s.view.p); mat(paint, "uS", s.map); glUniform3f(at("uL"), s.dir[0], s.dir[1], s.dir[2]); glUniform4f(at("uI"), s.power, s.hard, s.soft, 0f); if (m!!.col == null) glUniform4f(at("uC"), .6f, .565f, .52f, 1f) else glUniform4f(at("uC"), 0f, 0f, 0f, 0f)
+        val k = s.depth * s.range * 2; glUniform4f(at("uB"), max(s.blur / (2 * s.range), 1f / size), k * k, s.depth, 2.2f * 2 * s.range / size + .0004f); glUniform1i(at("uN"), if (s.fine) 40 else intArrayOf(12, 6, 3)[level]); glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, stex); glUniform1i(at("uM"), 0); glDrawElements(GL_TRIANGLES, n, GL_UNSIGNED_INT, 0); glBindVertexArray(0) }
+    private fun mat(p: Int, k: String, m: FloatArray) = glUniformMatrix4fv(glGetUniformLocation(p, k), 1, false, m, 0)
+
+    /** Fotografa a cena fora da tela, com as bordas suavizadas. Roda na linha da placa de vídeo. */
+    fun photo(m: Mesh3, s: Shot3, w: Int, h: Int): Bitmap? { if (!ready) return null; val f = IntArray(2); val r = IntArray(3); glGenFramebuffers(2, f, 0); glGenRenderbuffers(3, r, 0)
+        try { fun rb(i: Int, fmt: Int, n: Int) { glBindRenderbuffer(GL_RENDERBUFFER, r[i]); glRenderbufferStorageMultisample(GL_RENDERBUFFER, n, fmt, w, h) }
+            rb(0, GL_RGBA8, 4); rb(1, GL_DEPTH_COMPONENT24, 4); rb(2, GL_RGBA8, 0); glBindFramebuffer(GL_FRAMEBUFFER, f[0]); glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, r[0]); glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, r[1]); if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return null
+            glBindFramebuffer(GL_FRAMEBUFFER, f[1]); glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, r[2]); if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return null
+            draw(m, s, f[0], w, h); glBindFramebuffer(GL_READ_FRAMEBUFFER, f[0]); glBindFramebuffer(GL_DRAW_FRAMEBUFFER, f[1]); glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST); glBindFramebuffer(GL_FRAMEBUFFER, f[1]); val b = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder()); glPixelStorei(GL_PACK_ALIGNMENT, 1); glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, b); if (glGetError() != GL_NO_ERROR) return null
+            val o = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); o.copyPixelsFromBuffer(b); return Bitmap.createBitmap(o, 0, 0, w, h, android.graphics.Matrix().apply { setScale(1f, -1f) }, false)     // o OpenGL lê de baixo para cima
+        } finally { glBindFramebuffer(GL_FRAMEBUFFER, 0); glDeleteFramebuffers(2, f, 0); glDeleteRenderbuffers(3, r, 0) } }
+
+    /** Bordas suavizadas em 4 amostras quando o aparelho tem; senão, sem suavizar. */
+    class Pick : GLSurfaceView.EGLConfigChooser { override fun chooseConfig(e: EGL10, d: EGLDisplay): EGLConfig { for (s in listOf(4, 2, 0)) { val a = intArrayOf(EGL10.EGL_RENDERABLE_TYPE, 0x40, EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8, EGL10.EGL_DEPTH_SIZE, 16, EGL10.EGL_SAMPLE_BUFFERS, if (s > 0) 1 else 0, EGL10.EGL_SAMPLES, s, EGL10.EGL_NONE); val n = IntArray(1); val o = arrayOfNulls<EGLConfig>(1); if (e.eglChooseConfig(d, a, o, 1, n) && n[0] > 0) return o[0]!! }; throw IllegalArgumentException("sem OpenGL ES 3") } }
+}
+
+/** A área do modelo. Um dedo, caneta ou mouse gira (ou desloca, conforme o botão); dois dedos deslocam e aproximam; a roda do mouse aproxima; botão direito ou do meio desloca. */
+class View3(x: Context, private val s: Scene3, fail: (String) -> Unit) : GLSurfaceView(x) {
+    val stage = Stage3 { m -> post { fail(m) } }; var pan = false; private var lx = 0f; private var ly = 0f; private var ld = 0f; private val still = Runnable { send(true) }; private val asp get() = width / max(1, height).toFloat()
+    init { contentDescription = "Modelo 3D na tela"; isFocusable = true; isClickable = true; setEGLContextClientVersion(3); setEGLConfigChooser(Stage3.Pick()); preserveEGLContextOnPause = true; stage.back = Th.p.mat; setRenderer(stage); renderMode = RENDERMODE_WHEN_DIRTY }
+    fun show(m: Mesh3, center: Boolean) { stage.mesh = m; if (center) s.cam.center(m) else for (i in 0 until 3) s.cam.at[i] = s.cam.at[i].coerceIn(m.lo[i], m.hi[i]); send(true) }
+    /** Enquanto se move, quadros leves; 140 ms depois de parar, um quadro na melhor qualidade. */
+    fun moved() { send(false); removeCallbacks(still); postDelayed(still, 140) }
+    private fun send(fine: Boolean) { val m = stage.mesh ?: return; if (width == 0) return; stage.shot = Shot3(m, s, asp, fine); requestRender() }
+    override fun onSizeChanged(a: Int, b: Int, c: Int, d: Int) { super.onSizeChanged(a, b, c, d); send(true) }
+    fun center() { stage.mesh?.let { s.cam.center(it); moved() } }
+    fun zoom(k: Float) { s.cam.scale(k); moved() }
+    /** Tira a foto no formato da tela, com o lado maior em px. */
+    fun photo(px: Int, f: (Bitmap?) -> Unit) { val m = stage.mesh; if (m == null || width == 0) return f(null); val k = px / max(width, height).toFloat(); val w = max(1, (width * k).roundToInt()); val h = max(1, (height * k).roundToInt()); val t = Shot3(m, s, w / h.toFloat(), true); queueEvent { val b = try { stage.photo(m, t, w, h) } catch (e: OutOfMemoryError) { null }; post { f(b) } } }
+    private fun anchor(e: MotionEvent, skip: Int = -1) { var n = 0; lx = 0f; ly = 0f; var a = -1; ld = 0f; for (i in 0 until e.pointerCount) if (i != skip) { lx += e.getX(i); ly += e.getY(i); n++; if (a < 0) a = i else if (n == 2) ld = hypot(e.getX(i) - e.getX(a), e.getY(i) - e.getY(a)) }; lx /= max(1, n); ly /= max(1, n) }
+    override fun performClick(): Boolean { super.performClick(); return true }
+    override fun onTouchEvent(e: MotionEvent): Boolean { when (e.actionMasked) {
+        MotionEvent.ACTION_DOWN -> { anchor(e); parent.requestDisallowInterceptTouchEvent(true) }
+        MotionEvent.ACTION_POINTER_DOWN -> anchor(e)
+        MotionEvent.ACTION_POINTER_UP -> anchor(e, e.actionIndex)
+        MotionEvent.ACTION_MOVE -> { val px = lx; val py = ly; val pd = ld; anchor(e); val dx = lx - px; val dy = ly - py; val m = stage.mesh ?: return true; val side = e.buttonState and (MotionEvent.BUTTON_SECONDARY or MotionEvent.BUTTON_TERTIARY or MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_STYLUS_SECONDARY) != 0
+            if (e.pointerCount > 1 || pan || side) { s.cam.pan(dx / height, dy / height, m, asp); if (pd > dp(20) && ld > 0) s.cam.scale(ld / pd) } else { val k = 200f / min(width, height); s.cam.turn(dx * k, dy * k) }; moved() }
+        MotionEvent.ACTION_UP -> performClick() }
+        return true }
+    override fun onGenericMotionEvent(e: MotionEvent): Boolean { if (e.actionMasked != MotionEvent.ACTION_SCROLL) return super.onGenericMotionEvent(e); zoom(1.12f.pow(e.getAxisValue(MotionEvent.AXIS_VSCROLL))); return true }
+    override fun onKeyDown(k: Int, e: KeyEvent): Boolean { when (k) { KeyEvent.KEYCODE_DPAD_LEFT -> s.cam.turn(-5f, 0f); KeyEvent.KEYCODE_DPAD_RIGHT -> s.cam.turn(5f, 0f); KeyEvent.KEYCODE_DPAD_UP -> s.cam.turn(0f, -5f); KeyEvent.KEYCODE_DPAD_DOWN -> s.cam.turn(0f, 5f); KeyEvent.KEYCODE_PLUS, KeyEvent.KEYCODE_EQUALS -> s.cam.scale(1.15f); KeyEvent.KEYCODE_MINUS -> s.cam.scale(1 / 1.15f); else -> return super.onKeyDown(k, e) }; moved(); return true }
+}

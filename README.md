@@ -25,9 +25,13 @@ No Windows, troque `./gradlew` por `gradlew.bat`.
 - `app/src/test/java/EngineTest.kt`: motor (estabilizador, pressão, camadas, arquivos, filtros).
 - `app/src/test/java/PenKeysTest.kt`: botões da caneta.
 - `app/src/test/java/SensorTest.kt`: firmeza do sensor (tremor e atraso), proteção contra a palma e lápis.
+- `app/src/test/java/StudyTest.kt`: cronômetro e registro do menu Estudo.
+- `app/src/test/java/ValuesTest.kt`, `CompareTest.kt`, `PosesTest.kt`: valores em cinza, medidas da comparação e sessões de poses.
+- `app/src/test/java/ModelTest.kt`: arquivos dos modelos 3D, câmera, luz e sombra.
 - `app/src/test/robo/Shots.kt`: roda o app num Android simulado (Robolectric), desenha com caneta simulada e tira fotos.
 
 ## Créditos
+- Os modelos 3D são de Human Base Meshes (Blender, CC0) e Écorché (CC BY-SA 4.0, feito de BodyParts3D e Z-Anatomy). Detalhes em [CREDITOS.md](CREDITOS.md).
 - Pontas, texturas e ajustes em `app/src/main/resources/krita` são os pincéis padrão do Krita, de David Revoy, Ramon Miranda e outros, em domínio público (CC-0). O motor desses pincéis (`engine/Krita.kt`) foi escrito em Kotlin seguindo as fórmulas do código-fonte do Krita, que é GPL-3.0; por isso o Modraw também é distribuído sob a GPL-3.0 (arquivo `LICENSE`).
 - A leitura dos arquivos `.sut` segue o que os projetos abertos brush-bridge e Brush-Ferry descobriram sobre o formato.
 - Modraw não tem ligação com o Krita nem com o Clip Studio Paint (CELSYS).

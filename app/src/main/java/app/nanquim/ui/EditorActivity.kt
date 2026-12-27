@@ -22,13 +22,13 @@ class EditorActivity : Activity() {
     private var wheel: Wheel? = null; private var openL = false; private var openR = false; private var pinL = false; private var pinR = false; private var rMode = 0; private var btnC: View? = null; private var sprL: Spring? = null; private var sprR: Spring? = null; private var btnUndo: IconBtn? = null; private var btnRedo: IconBtn? = null; private var btnL: IconBtn? = null; private var btnR: IconBtn? = null
     private val groupsOpen = hashSetOf("Estabilizador", "Básico"); private var colorTab = 0; private var pop: PopPalette? = null; private var playing = false; private var ready = false; private var filterUi = false
     private val wdp get() = resources.configuration.screenWidthDp; private val wide get() = wdp >= 1000; private val phone get() = wdp < 600
-    private var pending: ((List<Uri>) -> Unit)? = null
+    private var pending: ((List<Uri>) -> Unit)? = null; private lateinit var desk: StudyDesk
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b); Th.load(this); bars()
-        val f = File(intent.getStringExtra("file")!!); ed = Ed(this, f, intent.getStringExtra("title") ?: "Sem título"); cv = CanvasView(this, ed)
+        val f = File(intent.getStringExtra("file")!!); ed = Ed(this, f, intent.getStringExtra("title") ?: "Sem título"); cv = CanvasView(this, ed); desk = StudyDesk(this, ed, cv, intent.getStringExtra("study"), intent.getLongArrayExtra("plan"))
         pinL = wide && ed.prefs.getBoolean("pinL", false); pinR = wide && ed.prefs.getBoolean("pinR", false); openL = pinL; openR = pinR
-        build(); ed.open({ make(f) }, { finish() }) { ready = true; build() }
+        build(); ed.open({ make(f) }, { finish() }) { ready = true; desk.ready(); build() }
     }
     private fun make(f: File): Doc {
         if (f.exists()) return f.inputStream().use { Files.load(it) }
@@ -45,13 +45,13 @@ class EditorActivity : Activity() {
 
     /* ---------- montagem ---------- */
     fun build() {
-        (cv.parent as? ViewGroup)?.removeView(cv); root = FrameLayout(this); root.setBackgroundColor(Th.p.bg); root.addView(cv, FrameLayout.LayoutParams(MP, MP))
-        val stripW = dp(48); val topH = dp(if (phone) 92 else if (wdp < 940) 132 else 88)
+        (cv.parent as? ViewGroup)?.removeView(cv); root = FrameLayout(this); root.setBackgroundColor(Th.p.mat); root.addView(cv, FrameLayout.LayoutParams(MP, MP))
+        val stripW = dp(48); val topH = dp(if (phone) 92 else if (wdp < 1020) 132 else 88)
         strip = col { setPadding(dp(2), dp(4), dp(2), dp(4)) }
         val lw = dp(272); val rw = dp(292); val gp = dp(8)
         subBox = col { setPadding(0, 0, 0, dp(16)) }; colorBox = col(); layerHead = col(); layerBox = col()
         fun fl(w: Int, h: Int, g: Int) = FrameLayout.LayoutParams(w, h, g)
-        bottom = FrameLayout(this); root.addView(bottom, fl(MP, WC, Gravity.BOTTOM).apply { leftMargin = stripW + gp; rightMargin = gp; bottomMargin = gp })
+        bottom = FrameLayout(this); root.addView(bottom, fl(MP, WC, Gravity.BOTTOM).apply { leftMargin = stripW + gp; rightMargin = gp; bottomMargin = gp }); desk.attach(root)
         val l = panel(ScrollView(this).apply { addView(subBox) }, pinL); left = l; root.addView(l, fl(lw, if (pinL) MP else WC, Gravity.START).apply { leftMargin = stripW + (if (pinL) 0 else gp); topMargin = topH + (if (pinL) 0 else gp); bottomMargin = if (pinL) 0 else gp })
         val r = panel(ScrollView(this).apply { addView(col { addView(colorBox); addView(layerHead); addView(layerBox); setPadding(0, 0, 0, dp(12)) }) }, pinR); right = r; root.addView(r, fl(rw, if (pinR) MP else WC, Gravity.END).apply { topMargin = topH + (if (pinR) 0 else gp); rightMargin = if (pinR) 0 else gp; bottomMargin = if (pinR) 0 else gp })
         root.addView(ScrollView(this).apply { isVerticalScrollBarEnabled = false; setBackgroundColor(Th.p.panel); addView(strip) }, fl(stripW, MP, Gravity.START).apply { topMargin = topH })
@@ -63,9 +63,9 @@ class EditorActivity : Activity() {
         topBar(); optRow = row { setPadding(dp(4), 0, dp(4), 0) }; top.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(optRow) }, lp(MP, dp(44)))
         setContentView(root); tutWire(); wire(); strip(); sub(); options(); color(); if (ready) { layers(true); floatBar(); cv.post { cv.fit(false) } }
     }
-    private fun inset(lw: Int, rw: Int, s: Int, t: Int) { cv.insL = s + if (openL && pinL) lw.toFloat() else 0f; cv.insR = if (openR && pinR) rw.toFloat() else 0f; cv.insT = t.toFloat(); cv.insB = 0f; (bottom.layoutParams as FrameLayout.LayoutParams).let { it.leftMargin = cv.insL.toInt() + dp(8); it.rightMargin = cv.insR.toInt() + dp(8); bottom.layoutParams = it } }
+    private fun inset(lw: Int, rw: Int, s: Int, t: Int) { cv.insL = s + if (openL && pinL) lw.toFloat() else 0f; cv.insR = if (openR && pinR) rw.toFloat() else 0f; cv.insT = t.toFloat(); cv.insB = 0f; desk.place(t); (bottom.layoutParams as FrameLayout.LayoutParams).let { it.leftMargin = cv.insL.toInt() + dp(8); it.rightMargin = cv.insR.toInt() + dp(8); bottom.layoutParams = it } }
     private fun panel(v: View, pin: Boolean) = FrameLayout(this).apply { background = rect(Th.p.panel, if (pin) 0f else dp(12).toFloat(), Th.p.line); clipToOutline = true; elevation = if (pin) 0f else dp(10).toFloat(); isClickable = true; addView(v, FrameLayout.LayoutParams(MP, if (pin) MP else WC)) }
-    private fun insets() = inset(left!!.layoutParams.width, right!!.layoutParams.width, dp(48), top.layoutParams.height)
+    fun insets() = inset(left!!.layoutParams.width, right!!.layoutParams.width, dp(48), top.layoutParams.height)
     private fun showL(o: Boolean) { openL = o; if (o && !pinR && openR) showR(false); sprL?.to(if (o) 1f else 0f); btnL?.isSelected = o; insets() }
     /** m: 0 cor, 1 camadas. Fixado mostra os dois juntos. */
     private fun showR(o: Boolean, m: Int = rMode) { if (o && !pinL && openL) showL(false); openR = o; rMode = m; if (o) mode(); sprR?.to(if (o) 1f else 0f); btnR?.isSelected = o && (pinR || m == 1); btnC?.isSelected = o && (pinR || m == 0); insets() }
@@ -85,7 +85,7 @@ class EditorActivity : Activity() {
     }
     private val busyShow = Runnable { busy.visibility = View.VISIBLE }
     private var hintV: TextView? = null
-    private fun hint(s: String) { hintV?.let { root.removeView(it) }; val t = label(s, 13f, Th.p.text).apply { background = rect(Th.p.panel, dp(18).toFloat(), Th.p.line); setPadding(dp(14), dp(8), dp(14), dp(8)); elevation = dp(4).toFloat(); maxWidth = dp(420) }; hintV = t; root.addView(t, FrameLayout.LayoutParams(WC, WC, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = top.layoutParams.height + dp(10); leftMargin = dp(56); rightMargin = dp(8) }); val a = Spring(0f, .3f, .85f) { t.alpha = it.coerceIn(0f, 1f); t.translationY = -dp(14) * (1 - it) }; a.to(1f); t.postDelayed({ a.to(0f) { root.removeView(t) } }, 2200) }
+    fun hint(s: String) { hintV?.let { root.removeView(it) }; val t = label(s, 13f, Th.p.text).apply { background = rect(Th.p.panel, dp(18).toFloat(), Th.p.line); setPadding(dp(14), dp(8), dp(14), dp(8)); elevation = dp(4).toFloat(); maxWidth = dp(420) }; hintV = t; root.addView(t, FrameLayout.LayoutParams(WC, WC, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = top.layoutParams.height + dp(10); leftMargin = dp(56); rightMargin = dp(8) }); val a = Spring(0f, .3f, .85f) { t.alpha = it.coerceIn(0f, 1f); t.translationY = -dp(14) * (1 - it) }; a.to(1f); t.postDelayed({ a.to(0f) { root.removeView(t) } }, 2200) }
 
     /* ---------- topo ---------- */
     private val menus: List<Pair<String, () -> List<Triple<String, String?, () -> Unit>>>> by lazy { listOf(
@@ -96,12 +96,13 @@ class EditorActivity : Activity() {
         "Seleção" to { listOf(Triple("Selecionar tudo", null) { ed.op("Selecionar tudo") { d -> d.sel = ByteArray(d.w * d.h) { -1 } } }, Triple("Tirar seleção", null) { ed.op("Tirar seleção") { it.sel = null } }, Triple("Inverter", null) { ed.op("Inverter seleção", true) { d -> val s = d.sel; d.sel = if (s == null) ByteArray(d.w * d.h) { -1 } else ByteArray(s.size) { (255 - (s[it].toInt() and 255)).toByte() } } }, Triple("Expandir ou contrair…", null) { askText("Pixels (negativo contrai)", "4", true) { t -> t.toFloatOrNull()?.toInt()?.let { n -> ed.op("Expandir seleção", true) { d -> d.sel?.let { s -> d.sel = Raster.growSel(s, d.w, d.h, n) } } } } }, Triple("Suavizar borda…", null) { askText("Difusão em pixels", "8", true) { t -> t.toFloatOrNull()?.toInt()?.let { n -> ed.op("Difundir", true) { d -> d.sel?.let { s -> d.sel = Raster.feather(s, d.w, d.h, n.coerceIn(1, 200)) } } } } }, Triple("Só o contorno…", null) { askText("Largura em pixels", "4", true) { t -> t.toFloatOrNull()?.toInt()?.let { n -> ed.op("Contorno da seleção", true) { d -> d.sel?.let { s -> d.sel = Raster.outlineSel(s, d.w, d.h, n.coerceIn(1, 100)) } } } } }, Triple("Selecionar o conteúdo da camada", null) { ed.op("Selecionar conteúdo", true) { d -> d.cur?.let { Ops.selFromLayer(d, it) } } }, Triple("Criar máscara da seleção", null) { ed.op("Máscara", true) { d -> d.cur?.let { Ops.maskFromSel(d, it) }; d.sel = null } }) },
         "Filtro" to { Filters.list.map { it.cat }.distinct().map { c -> Triple(c, Filters.list.count { it.cat == c }.toString() + " filtros", { val l = Filters.list.filter { it.cat == c }; pick(c, l.map { it.name }) { i -> filterPanel(l[i]) }; Unit }) } },
         "Exibir" to { listOf(Triple("Enquadrar", "Toque com 4 dedos") { cv.fit() }, Triple("Tamanho real (100%)", null) { cv.actual() }, Triple("Zerar rotação", null) { cv.resetRot() }, Triple("Girar visão 15°", null) { cv.turnBy(15f) }, Triple("Espelhar visão", "Só a visualização, não altera o desenho") { cv.flipView() }, Triple("Grade", if (cv.grid > 0) "${cv.grid} px" else "Desligada") { pick("Grade", listOf("Desligada", "16 px", "32 px", "64 px", "128 px", "256 px")) { cv.grid = listOf(0, 16, 32, 64, 128, 256)[it]; cv.invalidate() } }, Triple("Simetria…", null) { symDialog() }, Triple("Tema de cores", Th.p.name) { pick("Tema", Th.all.map { it.name }, Th.all.indexOf(Th.p)) { getSharedPreferences("nq", 0).edit().putInt("theme", it).apply(); Th.load(this); bars(); build() } }) },
+        "Estudo" to { desk.menu() },
         "Caneta" to { listOf(Triple("Pressão e calibração…", null) { penDialog() }, Triple("Estabilizador…", null) { stabDialog() }, Triple("Desenhar com o dedo", listOf("Automático: desliga quando a caneta é usada", "Sempre", "Nunca")[ed.fingerDraw]) { pick("Desenhar com o dedo", listOf("Automático", "Sempre", "Nunca (dedo só navega)"), ed.fingerDraw) { ed.fingerDraw = it; ed.savePrefs() } }, Triple("Firmeza do sensor", STEADY[ed.steady]) { pick("Firmeza do sensor", STEADY, ed.steady) { ed.steady = it; ed.savePrefs() } }, Triple("Proteção contra a palma", if (ed.palmGuard) "Ligada" else "Desligada") { pick("Proteção contra a palma", listOf("Proteção ligada", "Proteção desligada"), if (ed.palmGuard) 0 else 1) { ed.palmGuard = it == 0; ed.savePrefs() } }, Triple("Botões da caneta…", actName(ed.penKeys.keys[0].action) + " e " + actName(ed.penKeys.keys[1].action).lowercase()) { penKeysDialog() }) }) }
 
     /* ---------- botões da caneta ---------- */
-    private val ACTS = listOf(PenKeys.ERASER to "Borracha", "t:pick" to "Conta-gotas", PenKeys.ERASE_WITH to "Apagar com o pincel atual", "undo" to "Desfazer", "redo" to "Refazer", "t:hand" to "Mover a tela", PenKeys.SIZE to "Tamanho do pincel (segure e arraste)", "palette" to "Paleta pop-up", "swap" to "Trocar cor principal e secundária", "transp" to "Cor transparente", "sym" to "Ligar ou desligar simetria", "ruler" to "Ligar ou desligar régua", "colors" to "Abrir cores", "layers" to "Abrir camadas", "props" to "Abrir pincéis e propriedades", PenKeys.NONE to "Nada")
+    private val ACTS = listOf(PenKeys.ERASER to "Borracha", "t:pick" to "Conta-gotas", PenKeys.ERASE_WITH to "Apagar com o pincel atual", "undo" to "Desfazer", "redo" to "Refazer", "t:hand" to "Mover a tela", PenKeys.SIZE to "Tamanho do pincel (segure e arraste)", "palette" to "Paleta pop-up", "values" to "Ver em cinza", "swap" to "Trocar cor principal e secundária", "transp" to "Cor transparente", "sym" to "Ligar ou desligar simetria", "ruler" to "Ligar ou desligar régua", "colors" to "Abrir cores", "layers" to "Abrir camadas", "props" to "Abrir pincéis e propriedades", PenKeys.NONE to "Nada")
     private fun actName(a: String) = ACTS.firstOrNull { it.first == a }?.second ?: when { a.startsWith("t:") -> Tools.all.firstOrNull { it.id == a.drop(2) }?.name ?: "Nada"; a.startsWith("b:") -> "Pincel: " + a.drop(2); a.startsWith("m:") -> a.substringAfter('/').trimEnd('…'); else -> "Nada" }
-    private fun action(a: String) { when (a) { "undo" -> ed.undo(); "redo" -> ed.redo(); "palette" -> { val c = cv.cursor(); palette(c[0], c[1]) }; "swap" -> { val q = ed.fg; ed.fg = ed.bg; ed.bg = q; ed.color(ed.fg); hint("Cores trocadas") }; "transp" -> { ed.transparent = !ed.transparent; options(); chips?.invalidate(); hint(if (ed.transparent) "Cor transparente ligada" else "Cor transparente desligada") }
+    private fun action(a: String) { when (a) { "undo" -> ed.undo(); "redo" -> ed.redo(); "values" -> desk.toggleValues(); "palette" -> { val c = cv.cursor(); palette(c[0], c[1]) }; "swap" -> { val q = ed.fg; ed.fg = ed.bg; ed.bg = q; ed.color(ed.fg); hint("Cores trocadas") }; "transp" -> { ed.transparent = !ed.transparent; options(); chips?.invalidate(); hint(if (ed.transparent) "Cor transparente ligada" else "Cor transparente desligada") }
         "sym" -> { if (ed.sym.on) { symWas = ed.sym.n to ed.sym.mirror; ed.sym.n = 1; ed.sym.mirror = false } else { ed.sym.n = symWas.first; ed.sym.mirror = symWas.second; if (ed.sym.cx == 0f) { ed.sym.cx = ed.w / 2f; ed.sym.cy = ed.h / 2f } }; cv.invalidate(); hint(if (ed.sym.on) "Simetria ligada" else "Simetria desligada") }
         "ruler" -> { val r = ed.ruler; if (r == null) hint("Crie uma régua primeiro, na ferramenta Réguas") else { r.on = !r.on; cv.invalidate(); hint(if (r.on) "Régua ligada" else "Régua desligada") } }; "colors" -> showR(!(openR && (pinR || rMode == 0)), 0); "layers" -> showR(!(openR && (pinR || rMode == 1)), 1); "props" -> showL(!openL)
         else -> if (a.startsWith("m:")) { val (m, i) = a.drop(2).split('/', limit = 2); menus.firstOrNull { it.first == m }?.second?.invoke()?.firstOrNull { it.first == i }?.third?.invoke() } } }
@@ -126,18 +127,19 @@ class EditorActivity : Activity() {
     /* ---------- tutorial ---------- */
     private var tutTab: TextView? = null; private var tutBar: View? = null
     private fun tutWire() {
-        Tut.changed = { val on = Tut.on; tutTab?.let { it.background = pressable(if (on) Th.p.accent else 0, dp(6).toFloat()); it.setTextColor(if (on) Th.p.onAccent else Th.p.accent) }; tutBar?.let { root.removeView(it) }; tutBar = null
+        Tut.changed = { val on = Tut.on; tutTab?.let { it.background = pressable(if (on) Th.p.accent else 0, dp(6).toFloat()); it.setTextColor(if (on) Th.p.onAccent else Th.p.ink) }; tutBar?.let { root.removeView(it) }; tutBar = null
             if (on) { val b = row { background = rect(Th.p.accent, dp(22).toFloat()); elevation = dp(12).toFloat(); setPadding(dp(18), 0, dp(6), 0); isClickable = true; addView(label(if (phone) "Toque em um botão" else "Toque em qualquer botão para ver para que ele serve", 14f, Th.p.onAccent, true)); addView(label("Sair", 14f, Th.p.onAccent).apply { gravity = Gravity.CENTER; minHeight = dp(44); setPadding(dp(16), 0, dp(12), 0); isClickable = true; tag = "sair" }) }; tutBar = b
                 root.addView(b, FrameLayout.LayoutParams(WC, dp(44), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(20) }); b.appear(.94f) } }
         Tut.extra = { v, n -> ed.brushes.firstOrNull { it.name == n }?.let { Help.Tip(n, it.kr?.let { k -> "Pincel original do Krita, da categoria ${Kr.cats.first { c -> c.first == k.take(1) }.second}. " + Help.krita[k.take(1)] } ?: "Pincel da categoria ${it.cat}.", "Toque para usar. Segure para duplicar, renomear ou excluir.") } ?: if (inside(v, layerBox)) Help.find("Camadas da lista")!!.let { Help.Tip(n, it.what, it.how) } else null }
         Tut.show = { v, t, op -> sheet(t.name.removeSuffix(" (menu)"), dim = false) { d ->
-            addView(label(t.what, 15f).apply { setPadding(dp(14), 0, dp(14), dp(10)) }); addView(label("Como usar", 13f, Th.p.accent, true).apply { setPadding(dp(14), 0, dp(14), dp(2)) }); addView(label(t.how, 15f).apply { setPadding(dp(14), 0, dp(14), dp(12)) })
+            addView(label(t.what, 15f).apply { setPadding(dp(14), 0, dp(14), dp(10)) }); addView(label("Como usar", 13f, Th.p.ink, true).apply { setPadding(dp(14), 0, dp(14), dp(2)) }); addView(label(t.how, 15f).apply { setPadding(dp(14), 0, dp(14), dp(12)) })
             addView(row { gravity = Gravity.END; setPadding(dp(8), 0, dp(10), 0); addView(btn("Explicar outro") { d.dismiss(); Tut.set(true) }, lp(WC, WC, 0f, dp(4))); if (op) addView(btn("Abrir") { d.dismiss(); Tut.set(true); v.performClick() }, lp(WC, WC, 0f, dp(4))); addView(btn("Entendi", true) { d.dismiss() }, lp(WC, WC, 0f, dp(4))) }, lp(MP, WC)) } }
         Tut.changed()
     }
     private fun inside(v: View, p: View): Boolean { var q: View? = v; while (q != null) { if (q === p) return true; q = q.parent as? View }; return false }
     override fun dispatchTouchEvent(e: MotionEvent): Boolean { if (Tut.on && e.actionMasked == MotionEvent.ACTION_DOWN) tutBar?.let { b -> val s = b.findViewWithTag<View>("sair"); val xy = IntArray(2); s.getLocationInWindow(xy); if (e.x >= xy[0] && e.x < xy[0] + s.width && e.y >= xy[1] && e.y < xy[1] + s.height) { Tut.set(false); return true } }; return Tut.touch(window.decorView, e) || super.dispatchTouchEvent(e) }
-    override fun onStop() { super.onStop(); Tut.set(false) }
+    override fun onStart() { super.onStart(); desk.start() }
+    override fun onStop() { super.onStop(); Tut.set(false); desk.stop() }
 
     private fun menu(i: Int, at: View?) { val m = menus[i]; val its = m.second(); if (at == null) { sheet(m.first) { d -> for (t in its) addView(item(t.first, t.second) { d.dismiss(); t.third() }, lp(MP, WC)) }; return }
         val c = col { background = rect(Th.p.panel, dp(8).toFloat(), Th.p.line); setPadding(dp(4), dp(4), dp(4), dp(4)) }; val sc = ScrollView(this).apply { addView(c) }; Tut.ctx = m.first; val pw = PopupWindow(TutBox(this, sc), dp(300), WC, true); pw.setOnDismissListener { Tut.ctx = null }; pw.elevation = dp(8).toFloat(); pw.setBackgroundDrawable(rect(Th.p.panel, dp(8).toFloat())); for (t in its) c.addView(item(t.first, t.second) { pw.dismiss(); t.third() }, lp(MP, WC)); sc.pivotX = 0f; sc.pivotY = 0f; pw.showAsDropDown(at); sc.appear(.96f) }
@@ -145,20 +147,19 @@ class EditorActivity : Activity() {
     private fun LinearLayout.arrows() { fun b(ic: String, d: String, on: Boolean, can: () -> Boolean, f: () -> Unit) = icon(ic, d) { f() }.also { v -> v.isEnabled = on; addView(v); v.setOnLongClickListener { object : Runnable { override fun run() { if (v.isPressed && can()) { f(); v.postDelayed(this, 130) } } }.run(); true } }
         btnUndo = b("undo", "Desfazer", ed.canUndo, { ed.canUndo }) { ed.undo() }; btnRedo = b("redo", "Refazer", ed.canRedo, { ed.canRedo }) { ed.redo() } }
     private fun topBar() {
-        val two = !phone && wdp < 940
+        val two = !phone && wdp < 1020
         info = label("", 12f, Th.p.muted).apply { setPadding(dp(8), 0, dp(8), 0); minWidth = dp(84); gravity = Gravity.CENTER; isClickable = true; setOnClickListener { cv.fit() }; contentDescription = "Zoom e rotação; toque para enquadrar" }
         top.addView(row {
             addView(icon("home", "Voltar para a galeria") { leave() })
             if (!phone && !two) arrows()
-            if (!phone) menus.forEachIndexed { i, m -> addView(label(m.first, 14f).apply { if (m.first == "Caneta") contentDescription = "menu/Caneta"; gravity = Gravity.CENTER; setPadding(dp(9), 0, dp(9), 0); isClickable = true; isFocusable = true; background = pressable(); setOnClickListener { menu(i, it) } }, lp(WC, MP)) }
-            if (!phone) addView(label("Tutorial", 14f, Th.p.accent, true).apply { gravity = Gravity.CENTER; setPadding(dp(9), 0, dp(9), 0); isClickable = true; isFocusable = true; background = pressable(); setOnClickListener { closePops(); Tut.set(!Tut.on) }; tutTab = this }, lp(WC, MP))
+            if (!phone) menus.forEachIndexed { i, m -> addView(label(m.first, 14f).apply { if (m.first == "Caneta") contentDescription = "menu/Caneta"; gravity = Gravity.CENTER; setPadding(dp(7), 0, dp(7), 0); isClickable = true; isFocusable = true; background = pressable(); setOnClickListener { menu(i, it) } }, lp(WC, MP)) }
+            if (!phone) addView(label("Tutorial", 14f, Th.p.ink, true).apply { gravity = Gravity.CENTER; setPadding(dp(7), 0, dp(7), 0); isClickable = true; isFocusable = true; background = pressable(); setOnClickListener { closePops(); Tut.set(!Tut.on) }; tutTab = this }, lp(WC, MP))
             else addView(icon("menu", "Menu") { sheet("Menu") { d -> menus.forEachIndexed { i, m -> addView(item(m.first) { d.dismiss(); menu(i, null) }, lp(MP, WC)) }; addView(item("Tutorial", "Explica o próximo botão que você tocar") { d.dismiss(); Tut.set(true) }, lp(MP, WC)) } })
-            if (two) { addView(View(context), lp(0, 1, 1f)); addView(info, lp(WC, MP)) }
         }, lp(MP, if (phone) dp(48) else dp(44))); val r2 = if (two) row().also { top.addView(it, lp(MP, dp(44))) } else top.getChildAt(0) as LinearLayout
         r2.apply {
             if (two) arrows()
             if (!phone) addView(label(ed.title, 13f, Th.p.muted).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; gravity = if (two) Gravity.START else Gravity.CENTER }, lp(0, WC, 1f)) else addView(View(context), lp(0, 1, 1f))
-            if (!phone && !two) addView(info, lp(WC, MP))
+            if (!phone) addView(info, lp(WC, if (two) dp(44) else MP))
             if (phone) arrows()
             addView(icon("stylus", "Pressão da caneta") { penDialog() }); if (!phone) addView(icon("wheel", "Paleta pop-up") { palette(cv.width / 2f, cv.height / 2f) })
             btnL = icon("tune", "Pincéis e propriedades", openL) { showL(!openL) }.also { addView(it) }
@@ -171,12 +172,14 @@ class EditorActivity : Activity() {
         optRow.removeAllViews(); val b = ed.brush; val t = ed.tool; fun w(v: View, n: Int) { v.layoutParams = lp(dp(n), dp(36)).apply { setMargins(dp(3), dp(4), dp(3), dp(4)) }; optRow.addView(v) }
         if (t.brush) {
             optRow.addView(ImageView(this).apply { setImageBitmap(Preview.stroke(b, dp(84), dp(34), Th.p.text)); background = rect(Th.p.raised, dp(5).toFloat()); contentDescription = "Pincel atual: ${b.name}"; setOnClickListener { showL(!openL) } }, lp(dp(84), dp(36)).apply { setMargins(dp(3), dp(4), dp(3), dp(4)) })
-            w(Fill(this, "Tamanho", 1f, 1000f, b[P.SIZE], " px", 3f, 0, { ed.savePrefs() }) { b[P.SIZE] = it; propFill[P.SIZE]?.value = it; cv.invalidate() }.also { topSize = it }, if (wdp < 800) 130 else 190); w(Fill(this, "Opacidade", 1f, 100f, b[P.OPACITY], "%", done = { ed.savePrefs() }) { b[P.OPACITY] = it; propFill[P.OPACITY]?.value = it }.also { topOp = it }, if (wdp < 800) 120 else 150)
+            w(Fill(this, "Tamanho", 1f, 1000f, b[P.SIZE], " px", 3f, 0, { ed.savePrefs() }) { b[P.SIZE] = it; propFill[P.SIZE]?.value = it; cv.invalidate() }.also { topSize = it }, if (wdp in 600..799) 112 else if (wdp < 800) 130 else 190); w(Fill(this, "Opacidade", 1f, 100f, b[P.OPACITY], "%", done = { ed.savePrefs() }) { b[P.OPACITY] = it; propFill[P.OPACITY]?.value = it }.also { topOp = it }, if (wdp < 800) 120 else 150)
             stabBtn = row { background = pressable(Th.p.raised, dp(5).toFloat()); isClickable = true; isFocusable = true; setPadding(dp(6), 0, dp(10), 0); addView(ImageView(context).apply { setImageDrawable(Icon("stab", Th.p.text)) }, lp(dp(22), dp(22))); addView(label(stabTxt(), 13f).apply { setPadding(dp(6), 0, 0, 0); tag = "t" }); setOnClickListener { stabDialog() }; contentDescription = "Estabilizador" }; optRow.addView(stabBtn, lp(WC, dp(36)).apply { setMargins(dp(3), dp(4), dp(3), dp(4)) })
         } else if (t.subs.isNotEmpty()) optRow.addView(label(t.name + ": " + t.subs[ed.subOf()], 14f).apply { setPadding(dp(10), 0, dp(10), 0) }) else optRow.addView(label(t.name, 14f).apply { setPadding(dp(10), 0, dp(10), 0) })
         optRow.addView(icon("eraser", "Pintar com transparência (apagar)", ed.transparent) { ed.transparent = !ed.transparent; it.isSelected = ed.transparent; chips?.invalidate() })
         optRow.addView(icon("sym", "Simetria", ed.sym.on) { symDialog() }); optRow.addView(icon("ruler", "Régua ligada", ed.ruler?.on == true) { v -> val r = ed.ruler; if (r == null) ed.select(Tools.of("ruler")) else { r.on = !r.on; v.isSelected = r.on; cv.invalidate() } })
         optRow.addView(icon("flip", "Espelhar visão", cv.mirror) { cv.flipView(); it.isSelected = cv.mirror }); optRow.addView(icon("fit", "Enquadrar") { cv.fit() })
+        optRow.addView(icon("tone", "Ver em cinza", ed.values != null) { desk.toggleValues() }.also { b -> b.setOnLongClickListener { desk.valuesDialog(); true }; desk.onValues = { b.isSelected = ed.values != null } })
+        if (wdp in 600..799) for (i in 0 until optRow.childCount) (optRow.getChildAt(i) as? IconBtn)?.let { it.layoutParams.width = dp(38) }     // de pé, os seis cabem sem rolar
         if (ed.hasSel || t.id == "select" || t.id == "wand") optRow.addView(icon("close", "Tirar seleção") { ed.op("Tirar seleção") { it.sel = null } })
     }
     private var topSize: Fill? = null; private var topOp: Fill? = null; private var stabBtn: View? = null; private val propFill = HashMap<P, Fill>()
@@ -318,7 +321,7 @@ t("up", "Subir camada") { ed.moveLayer(true) }; t("down", "Descer camada") { ed.
     /** Traz a imagem para uma camada nova, já com as alças para posicionar. */
     private fun importSut() = pickFiles("*/*") { us -> ed.importSut(us.map { u -> { contentResolver.openInputStream(u)!!.use { it.readBytes() } } }) { l, notes ->
         if (notes.isEmpty()) hint(if (l.size == 1) "Pincel “${l[0].name}” importado" else "${l.size} pincéis importados") else sheet(if (l.size == 1) "“${l[0].name}” importado" else "${l.size} pincéis importados") { d -> addView(note("Estão em Pincéis importados. Alguns detalhes do Clip Studio mudam aqui:")); for (s in notes) addView(note("• $s.")); addView(btn("Entendi", true) { d.dismiss() }, lp(MP, WC, 0f, dp(8))) } } }
-    private fun importImage() = pickFile("image/*") { u -> Import.pixels(this, u)?.let { (p, w, h) -> placeImage(p, w, h, Import.name(this, u)?.substringBeforeLast('.')?.take(24) ?: "Imagem") } ?: hint("Não consegui abrir essa imagem") }
+    private fun importImage() = if (desk.blind) hint(StudyDesk.BLIND) else pickFile("image/*") { u -> Import.pixels(this, u)?.let { (p, w, h) -> placeImage(p, w, h, Import.name(this, u)?.substringBeforeLast('.')?.take(24) ?: "Imagem") } ?: hint("Não consegui abrir essa imagem") }
     fun placeImage(p: IntArray, w: Int, h: Int, n: String) { closePops(); ed.importImage(p, w, h, n); ed.sub["move"] = 1; ed.select(Tools.of("move")); begin() }
     private fun layerProps(new: Boolean = false) { ed.work(false, { ed.doc.cur?.copy() }) { l -> if (l == null) return@work
         sheet(l.name, dim = false) { d ->
@@ -390,18 +393,30 @@ t("up", "Subir camada") { ed.moveLayer(true) }; t("down", "Descer camada") { ed.
         i("Projeto Modraw", "Cópia de segurança completa", "nqm", "application/octet-stream") { o -> Files.save(ed.doc, o) } }
     private fun pickFile(mime: String, f: (Uri) -> Unit) = pickFiles(mime, false) { f(it[0]) }
     private fun pickFiles(mime: String, many: Boolean = true, f: (List<Uri>) -> Unit) { pending = f; try { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, many), 1) } catch (e: Exception) { hint("O aparelho não tem um seletor de arquivos") } }
-    override fun onActivityResult(q: Int, r: Int, i: Intent?) { super.onActivityResult(q, r, i); val f = pending; pending = null; val c = i?.clipData; val u = if (c != null) List(c.itemCount) { c.getItemAt(it).uri } else listOfNotNull(i?.data); if (r == RESULT_OK && u.isNotEmpty()) f?.invoke(u) }
+    fun openModel() = startActivityForResult(Intent(this, ModelActivity::class.java), ModelActivity.ASK)
+    override fun onActivityResult(q: Int, r: Int, i: Intent?) { super.onActivityResult(q, r, i); if (q == ModelActivity.ASK) { val f = i?.getStringExtra(ModelActivity.FILE); if (r == RESULT_OK && f != null) desk.open(Uri.fromFile(File(f)), i.getStringExtra(ModelActivity.NAME)); return }; val f = pending; pending = null; val c = i?.clipData; val u = if (c != null) List(c.itemCount) { c.getItemAt(it).uri } else listOfNotNull(i?.data); if (r == RESULT_OK && u.isNotEmpty()) f?.invoke(u) }
+
+    /* ---------- estudo ---------- */
+    /** Fim automático de uma pose: um filtro aberto é descartado, um pedaço solto é aplicado. */
+    fun settle() { closePops(); if (filterUi) { filterUi = false; bottom.removeAllViews(); barKey = ""; ed.filterEnd(false) }; playing = false; if (ed.flo != null) ed.commitFloat() }
+    /** Abre a próxima pose no lugar desta, com o mesmo pincel e sem animação. */
+    fun openPose(i: Intent) { ed.savePrefs(); startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)); finish(); @Suppress("DEPRECATION") overridePendingTransition(0, 0) }
+    fun sessionDone(id: String) { startActivity(Intent(this, PosesActivity::class.java).putExtra("sessao", id).putExtra("fim", true)); finish() }
+    fun pickImage(f: (Uri) -> Unit) = pickFile("image/*", f)
+    fun canFinish(): Boolean { if (filterUi) hint("Aplique ou cancele o filtro antes de terminar"); return ready && !filterUi }
+    fun studyDone(id: String, close: Boolean, compare: Boolean) { startActivity(Intent(this, StudyActivity::class.java).putExtra("show", id).putExtra("compare", compare)); if (close) finish() }
+    fun toStudies() { if (!canFinish()) return; playing = false; if (ed.flo != null) ed.commitFloat(); ed.save { startActivity(Intent(this, StudyActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)); finish() } }
 
     private fun leave() { playing = false; if (!ready) { finish(); return }; if (ed.flo != null) ed.commitFloat(); if (ed.dirty || !ed.file.exists()) ed.save { finish() } else finish() }
     @Deprecated("") override fun onBackPressed() { if (Tut.on) Tut.set(false) else if (pop != null) pop!!.dismiss() else if (filterUi) { filterUi = false; bottom.removeAllViews(); barKey = ""; ed.filterEnd(false) } else if (ed.flo != null) ed.cancelFloat() else if ((openL && !pinL) || (openR && !pinR)) closePops() else leave() }
     private val auto = object : Runnable { override fun run() { if (ready && ed.dirty && ed.flo == null && !filterUi) ed.save(); root.postDelayed(this, 120000) } }
     override fun onResume() { super.onResume(); root.removeCallbacks(auto); root.postDelayed(auto, 120000) }
-    override fun onPause() { super.onPause(); root.removeCallbacks(auto); playing = false; ed.savePrefs(); if (ready && ed.dirty && !filterUi) { if (ed.flo != null) ed.commitFloat(); ed.save() } }
+    override fun onPause() { super.onPause(); root.removeCallbacks(auto); playing = false; ed.savePrefs(); if (ready) desk.keep(); if (ready && ed.dirty && !filterUi) { if (ed.flo != null) ed.commitFloat(); ed.save() } }
     override fun onDestroy() { super.onDestroy(); ed.close() }
     override fun onKeyDown(k: Int, e: KeyEvent): Boolean { val b = ed.brush; if (e.isCtrlPressed) { when (k) { KeyEvent.KEYCODE_Z -> if (e.isShiftPressed) ed.redo() else ed.undo(); KeyEvent.KEYCODE_Y -> ed.redo(); KeyEvent.KEYCODE_S -> ed.save { hint("Salvo") }; KeyEvent.KEYCODE_C -> ed.copy(false); KeyEvent.KEYCODE_X -> ed.copy(true); KeyEvent.KEYCODE_V -> ed.paste(); KeyEvent.KEYCODE_D -> ed.op("Tirar seleção") { it.sel = null }; KeyEvent.KEYCODE_T -> menus[1].second()[7].third(); KeyEvent.KEYCODE_0 -> cv.fit(); else -> return super.onKeyDown(k, e) }; return true }
         val t = when (k) { KeyEvent.KEYCODE_P -> if (ed.tool.id == "Caneta") "Lápis" else "Caneta"; KeyEvent.KEYCODE_B -> if (ed.tool.id == "Pincel") "Aerógrafo" else "Pincel"; KeyEvent.KEYCODE_E -> "Borracha"; KeyEvent.KEYCODE_J -> if (ed.tool.id == "Misturar") "Liquefazer" else "Misturar"; KeyEvent.KEYCODE_G -> if (ed.tool.id == "fill") "grad" else "fill"; KeyEvent.KEYCODE_W -> "wand"; KeyEvent.KEYCODE_M -> "select"; KeyEvent.KEYCODE_K -> "move"; KeyEvent.KEYCODE_U -> "fig"; KeyEvent.KEYCODE_T -> "text"; KeyEvent.KEYCODE_I -> "pick"; KeyEvent.KEYCODE_H -> "hand"; else -> null }
         if (t != null) { ed.select(Tools.of(t)); return true }
-        when (k) { KeyEvent.KEYCODE_LEFT_BRACKET -> { b[P.SIZE] = b[P.SIZE] * .88f - .5f; options() }; KeyEvent.KEYCODE_RIGHT_BRACKET -> { b[P.SIZE] = b[P.SIZE] * 1.12f + .5f; options() }; KeyEvent.KEYCODE_X -> { val q = ed.fg; ed.fg = ed.bg; ed.bg = q; ed.color(ed.fg) }; KeyEvent.KEYCODE_C -> { ed.transparent = !ed.transparent; options(); chips?.invalidate() }; KeyEvent.KEYCODE_MINUS -> cv.zoom(.8f); KeyEvent.KEYCODE_EQUALS -> cv.zoom(1.25f); KeyEvent.KEYCODE_FORWARD_DEL -> menus[1].second()[5].third(); else -> return super.onKeyDown(k, e) }; return true }
+        when (k) { KeyEvent.KEYCODE_LEFT_BRACKET -> { b[P.SIZE] = b[P.SIZE] * .88f - .5f; options() }; KeyEvent.KEYCODE_RIGHT_BRACKET -> { b[P.SIZE] = b[P.SIZE] * 1.12f + .5f; options() }; KeyEvent.KEYCODE_X -> { val q = ed.fg; ed.fg = ed.bg; ed.bg = q; ed.color(ed.fg) }; KeyEvent.KEYCODE_C -> { ed.transparent = !ed.transparent; options(); chips?.invalidate() }; KeyEvent.KEYCODE_V -> desk.toggleValues(); KeyEvent.KEYCODE_MINUS -> cv.zoom(.8f); KeyEvent.KEYCODE_EQUALS -> cv.zoom(1.25f); KeyEvent.KEYCODE_FORWARD_DEL -> menus[1].second()[5].third(); else -> return super.onKeyDown(k, e) }; return true }
 }
 
 /** Miniatura do formato do seletor de cor. */

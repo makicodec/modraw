@@ -1,4 +1,8 @@
-Logo nova: os dois gatinhos no ícone e na galeria
-Da 0.4: desfazer com dois dedos não arrasta mais a tela
-Da 0.4: 17 lápis novos, e deitar a caneta serve para sombrear
-Da 0.4: firmeza do sensor e proteção contra a palma (menu Caneta)
+Novo menu Estudo, com referência ao lado do desenho, cronômetro e histórico
+Modelo 3D de cabeça, mão e corpo, em superfície, planos e músculos, com luz ajustável
+Checagem de valores: veja o desenho em cinza, com todos os tons ou só 3, 4 ou 5
+Comparação com a referência: sobrepor, alternar, dividir a tela ou medir
+Sessão de poses com tempo contado, usando as suas fotos
+Desenho de memória: observe, a imagem some e você desenha
+Novas cores no tema Matchá e cinza neutro em volta da tela
+Correção: linhas fracas que apareciam na tela de desenho

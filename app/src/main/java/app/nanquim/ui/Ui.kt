@@ -13,7 +13,12 @@ import android.widget.*
 import kotlin.math.*
 
 /** Tema: cinco paletas verdes trocáveis nas preferências. */
-class Pal(val name: String, val bg: Int, val panel: Int, val raised: Int, val line: Int, val text: Int, val muted: Int, val accent: Int, val onAccent: Int, val light: Boolean)
+class Pal(val name: String, val bg: Int, val panel: Int, val raised: Int, val line: Int, val text: Int, val muted: Int, val accent: Int, val onAccent: Int, val light: Boolean, ink: Int = 0) {
+    /** O destaque em letras: no Matchá o verde dos botões é claro demais para ler. */
+    val ink = if (ink != 0) ink else accent
+    /** Cinza neutro em volta do desenho, para não enganar o olho na escolha das cores. */
+    val mat = if (light) 0xffbdbdbd.toInt() else 0xff3a3a3a.toInt()
+}
 
 object Th {
     private fun c(s: String) = Color.parseColor(s)
@@ -22,7 +27,7 @@ object Th {
         Pal("Musgo", c("#15170F"), c("#1F2217"), c("#2C3021"), c("#3E4430"), c("#ECEEDF"), c("#A1A68C"), c("#A9BF4C"), c("#141703"), false),
         Pal("Esmeralda", c("#0B1714"), c("#10231E"), c("#17322B"), c("#23483E"), c("#E2F2EC"), c("#86AA9D"), c("#1CC796"), c("#03170F"), false),
         Pal("Sálvia", c("#DDE5DC"), c("#F1F5EF"), c("#FFFFFF"), c("#C3CFC2"), c("#1F2B22"), c("#5F7064"), c("#3F7D52"), c("#FFFFFF"), true),
-        Pal("Matchá", c("#E4E6D3"), c("#F6F7EA"), c("#FFFFFF"), c("#CDD1B5"), c("#2A2E1B"), c("#666C4C"), c("#557C1E"), c("#FFFFFF"), true)
+        Pal("Matchá", c("#EEF3DC"), c("#F2F2F2"), c("#FFFFFF"), c("#CFCFCF"), c("#24381C"), c("#4F6F35"), c("#8DAD55"), c("#24381C"), true, c("#4F6F35"))
     )
     var p = all[4]
     fun load(x: Context) { p = all[x.getSharedPreferences("nq", 0).getInt("theme", 4).coerceIn(0, all.size - 1)] }

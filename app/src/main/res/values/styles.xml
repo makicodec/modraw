@@ -1,1 +1,1 @@
-<resources><style name="App" parent="@android:style/Theme.Material.Light.NoActionBar"><item name="android:colorAccent">#557C1E</item><item name="android:windowBackground">@color/bg</item></style><color name="bg">#E4E6D3</color></resources>
+<resources><style name="App" parent="@android:style/Theme.Material.Light.NoActionBar"><item name="android:colorAccent">#4F6F35</item><item name="android:windowBackground">@color/bg</item></style><color name="bg">#EEF3DC</color></resources>

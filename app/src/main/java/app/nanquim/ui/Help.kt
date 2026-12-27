@@ -3,10 +3,11 @@ package app.nanquim.ui
 /** Textos do Tutorial. Uma linha por botão: nome | para que serve | como usar. Com "Menu/Item" quando o nome se repete. */
 object Help {
     class Tip(val name: String, val what: String, val how: String) { val opens get() = name in OPEN }
-    private val OPEN = setOf("Menu", "Arquivo", "Editar", "Tela", "Camada", "Seleção", "Filtro", "Exibir", "Caneta (menu)", "Pincéis e propriedades", "Cores", "Camadas", "Estabilizador", "Simetria", "Pressão da caneta", "Botões da caneta", "Opções do pincel", "Mais opções de camada", "Modo", "Mesclagem", "Motor", "Paleta")
+    private val OPEN = setOf("Menu", "Arquivo", "Editar", "Tela", "Camada", "Seleção", "Filtro", "Exibir", "Estudo", "Caneta (menu)", "Pincéis e propriedades", "Cores", "Camadas", "Estabilizador", "Simetria", "Pressão da caneta", "Botões da caneta", "Opções do pincel", "Mais opções de camada", "Modo", "Mesclagem", "Motor", "Paleta")
     private val map: Map<String, Tip> by lazy { (T1 + T2 + T3).lines().mapNotNull { l -> val p = l.split('|'); if (p.size == 3) p[0].trim() to Tip(p[0].trim().substringAfter('/'), p[1].trim(), p[2].trim()) else null }.toMap() }
     fun find(raw0: String, ctx: String? = null): Tip? { val raw = raw0.removeSuffix(" (ligado)").trim(); val n = raw.trimEnd('…'); map["$ctx/$n"]?.let { return it }; map[n]?.let { return it }
         if (Regex("[a-z]\\) .*").matches(n)) krita[n.take(1)]?.let { return Tip(n, it, "Toque para ver os pincéis desta letra e escolha um.") }
+        if (n.startsWith("Vista: ")) return map["Vista"]; if (n.startsWith("Editar ")) return map["Editar sessão"]
         if (n.startsWith("Pincel atual")) return map["Pincel atual"]; if (n.startsWith("Ocultar ") || n.startsWith("Mostrar ")) return map["Ocultar camada"]; if (n.startsWith("Bloquear ") || n.startsWith("Desbloquear ")) return map["Bloquear camada"]; if (n.startsWith("Gradiente ")) return map["Barra do gradiente"]; if (n.startsWith("Cor principal, secundária")) return map["Cores em uso"]; if (n.startsWith("Seletor de cor")) return map["Seletor de cor"]
         if (Regex("\\d+ × \\d+ px").matches(n)) return map["Medida do corte"]; return null }
 
@@ -26,6 +27,118 @@ Camada|Criar, juntar e ajustar camadas.|Toque para abrir a lista.
 Seleção|Ajustar a área selecionada.|Primeiro selecione algo com a ferramenta Seleção, depois use a lista.
 Filtro|Efeitos aplicados na camada atual: desfoque, cores, distorções e outros.|Escolha a categoria e o filtro. A prévia aparece na tela antes de você aplicar.
 Exibir|Zoom, giro, grade, simetria e tema. Não altera o desenho.|Toque para abrir a lista.
+Estudo|Referência ao lado, cronômetro e histórico dos seus estudos.|Toque para abrir a lista. Nada daqui altera as camadas nem aparece na imagem exportada.
+Painel de referência|Mostra uma imagem ao lado do desenho.|Toque para abrir ou fechar. Dentro dela, um dedo arrasta e dois dedos aproximam e giram. Dois toques enquadram.
+Abrir imagem de referência|Escolhe uma imagem do aparelho para usar como referência.|Toque e escolha. O app guarda uma cópia; a original não muda.
+Imagem de referência|A imagem que você está estudando.|Arraste para mover. Com dois dedos, aproxime e gire. Dois toques seguidos enquadram. No mouse, use a roda; com Ctrl, ela gira.
+Mover a janela da referência|Muda a janela da referência de lugar.|Arraste pelo nome da imagem.
+Tamanho da referência|Aumenta ou diminui a janela da referência.|Arraste a alça.
+Fixar referência ao lado|Prende a referência ao lado do desenho, sem cobrir nada.|Toque no alfinete. Toque de novo para soltar.
+Soltar referência|Deixa a referência numa janela solta sobre a tela.|Toque no alfinete e arraste a janela pelo nome.
+Fechar referência|Esconde a referência. Ela volta pelo menu Estudo.|Toque uma vez.
+Aproximar referência|Aumenta a imagem de referência.|Toque uma ou mais vezes.
+Afastar referência|Diminui a imagem de referência.|Toque uma ou mais vezes.
+Girar referência para a esquerda|Gira só a referência, 15 graus por toque.|Toque para girar 15°. Segure para girar 90°.
+Girar referência para a direita|Gira só a referência, 15 graus por toque.|Toque para girar 15°. Segure para girar 90°.
+Espelhar referência|Inverte a referência na horizontal. O desenho não muda.|Toque para ligar e toque de novo para voltar.
+Enquadrar referência|Mostra a referência inteira e reta.|Toque uma vez.
+Cronômetro|Conta o tempo do estudo, livre ou em blocos.|Escolha o tempo e quantos blocos, e toque em Começar. Ele para sozinho quando você sai do app.
+Pausar cronômetro|Para o tempo sem perder a conta.|Toque para pausar e toque de novo para continuar.
+Continuar cronômetro|Volta a contar o tempo.|Toque uma vez.
+Pular bloco|Vai para o próximo bloco de tempo. No último, encerra.|Toque uma vez.
+Som do cronômetro|Avisa quando faltam 10 segundos e quando o bloco acaba.|Toque para ligar ou desligar. O volume é o de mídia do aparelho.
+Fechar cronômetro|Tira o cronômetro da tela.|Toque uma vez. O desenho continua aberto.
+Terminei|Guarda o estudo com o desenho, o tempo e a referência.|Toque quando acabar. O resultado aparece em seguida.
+Ver em cinza|Mostra o desenho sem as cores, para conferir luz e sombra. As cores continuam guardadas.|Toque para ligar e desligar, ou use a tecla V. Segure para escolher os tons. Dá para continuar desenhando.
+Checagem de valores|Mostra luz e sombra em cinza, com todos os tons ou só 3, 4 ou 5.|Escolha os tons e arraste os limites entre eles. O desenho e o arquivo não mudam.
+Tons|Quantos tons de cinza aparecem.|Use 3 tons para ver as massas de luz e sombra. Use todos para conferir as passagens.
+Limites iguais|Volta os limites entre os tons ao padrão.|Toque uma vez.
+Aplicar também à referência|Mostra a referência com o mesmo cinza, para comparar lado a lado.|Toque para ligar ou desligar.
+Comparar com a referência|Abre o desenho e a referência juntos, para conferir proporção e ângulo.|Só aparece depois que você termina. O desenho guardado não muda.
+Sobrepor|Mostra a referência transparente por cima do desenho.|Ajuste a opacidade e encaixe a referência com os dedos.
+Alternar|Troca rápido entre o desenho e a referência, para o olho achar as diferenças.|Toque na imagem para trocar, ou ligue Alternar sozinho.
+Divisória|Mostra o desenho de um lado da linha e a referência do outro.|Arraste a linha.
+Medir|Compara distâncias e ângulos entre pontos que você marca.|Toque num lugar do desenho e no mesmo lugar da referência. Faça isso com dois pontos ou mais.
+Mover com os dedos|Faz os dedos moverem a referência em vez da vista.|Um dedo move. Dois dedos giram e mudam o tamanho, sempre em proporção.
+Encaixar pelos pontos|Gira, move e ajusta o tamanho da referência para os pontos ficarem o mais perto possível.|Marque pelo menos dois pontos. A referência nunca é deformada.
+Voltar ao encaixe inicial|Desfaz os ajustes de posição, giro, tamanho e espelho da referência.|Toque uma vez.
+Apagar pontos|Tira todos os pontos marcados nas duas imagens.|Toque e confirme.
+Ver dica|Mostra a referência de novo por 5 segundos.|São até três por desenho, e cada uma fica registrada. O desenho trava enquanto ela aparece.
+Começar a desenhar|Esconde a referência antes do fim do tempo e libera o desenho.|Toque quando já tiver observado o bastante.
+Esconder|Fecha a dica antes dos 5 segundos.|Toque uma vez.
+Tentar de novo|Começa outro desenho de memória com a mesma imagem.|As tentativas aparecem lado a lado no resultado.
+Tempo para observar|Por quanto tempo a imagem fica visível antes de sumir.|Escolha um tempo pronto ou escreva os segundos.
+Permitir dicas de 5 s, até 3|Deixa rever a imagem por pouco tempo durante o desenho.|Desligue para um treino mais difícil.
+Ir para a próxima pose|Guarda este desenho agora e passa para a pose seguinte.|Toque uma vez.
+Próxima agora|Encerra a pausa e abre a próxima pose.|Toque uma vez.
+Encerrar sessão|Guarda o desenho atual e termina a sessão aqui.|Os desenhos feitos ficam na galeria da sessão.
+Escolher pasta|Escolhe a pasta com as suas imagens de pose. As subpastas entram junto.|O app só lê as imagens. Nada é copiado para fora do aparelho.
+Trocar pasta|Usa outra pasta de imagens.|As etiquetas da pasta anterior continuam guardadas.
+Etiquetas|Marca as imagens como gesto, mãos, pés, rosto, corpo inteiro ou drapeado.|Escolha a etiqueta e toque nas imagens. Toque de novo para desmarcar.
+Gesto|Imagens com a etiqueta gesto.|Toque para usar só estas imagens, ou para marcar imagens na tela Etiquetas.
+Mãos|Imagens com a etiqueta mãos.|Toque para usar só estas imagens, ou para marcar imagens na tela Etiquetas.
+Pés|Imagens com a etiqueta pés.|Toque para usar só estas imagens, ou para marcar imagens na tela Etiquetas.
+Rosto|Imagens com a etiqueta rosto.|Toque para usar só estas imagens, ou para marcar imagens na tela Etiquetas.
+Corpo inteiro|Imagens com a etiqueta corpo inteiro.|Toque para usar só estas imagens, ou para marcar imagens na tela Etiquetas.
+Drapeado|Imagens com a etiqueta drapeado.|Toque para usar só estas imagens, ou para marcar imagens na tela Etiquetas.
+Nova sessão|Cria uma sessão sua, com quantas poses quiser de cada tempo.|Arraste os controles e salve.
+Voltar ao original|Desfaz as mudanças de uma sessão que veio com o app.|Toque uma vez.
+Espelhar ao acaso|Vira algumas poses como num espelho, para variar.|Na comparação, a referência aparece virada do mesmo jeito.
+Pausa entre as poses|Um respiro entre uma pose e outra. O desenho fica travado.|Escolha o tempo, ou sem pausa.
+Começar sessão|Abre a primeira pose. As outras vêm sozinhas quando o tempo acaba.|Desenhe. Não é preciso tocar em nada entre as poses.
+Continuar sessão|Volta para a pose em que você parou, com o tempo que faltava.|Toque uma vez.
+Excluir sessão inteira|Apaga todos os desenhos da sessão e as cópias das referências.|As imagens da sua pasta continuam.
+Terminar e guardar estudo|Guarda uma cópia do desenho no histórico, com o tempo e a referência.|Toque quando acabar. O seu desenho na galeria continua igual.
+Voltar|Volta para a tela anterior.|Toque uma vez. O que você fez fica guardado.
+Estudo livre|Desenho com referência ao lado, cronômetro e registro.|Toque, escolha a imagem e o tempo, e comece.
+Comparação com a referência|Desenhe olhando a imagem. No fim, o app mede proporção e ângulo.|Toque, escolha a imagem e comece. A comparação abre quando você toca em Terminei.
+Sessão de poses|Várias imagens em sequência, com tempo contado.|Escolha a pasta com as fotos e um conjunto de tempos.
+Desenho de memória|A imagem aparece por um tempo e some. Você desenha o que lembrar.|Escolha a imagem e o tempo de observação. Há até 3 dicas de 5 segundos.
+Escolher imagem|Abre as imagens do aparelho.|Toque e escolha. O app guarda uma cópia.
+Começar|Abre a tela de desenho e inicia o estudo.|Toque quando estiver pronto.
+Continuar desenho|Volta para um estudo que ficou aberto.|O tempo já contado continua valendo.
+Copiar para a galeria|Põe uma cópia do desenho junto dos seus projetos.|Toque uma vez. O estudo continua no histórico.
+Excluir|Apaga o estudo com o desenho e a cópia da referência.|Toque e confirme. A imagem original no aparelho continua.
+Mostrar mais|Mostra estudos mais antigos.|Toque uma vez.
+Estudo/Tentar de novo|Começa outra tentativa com a mesma imagem e o mesmo tempo.|As tentativas aparecem lado a lado no resultado.
+Estudo/Dureza|Luz dura faz sombra de borda nítida; luz macia faz sombra difusa.|0% é como um dia nublado e 100% como o sol.
+Editar sessão|Muda as poses e os tempos deste conjunto.|Toque e ajuste quantas poses há de cada tempo.
+Desenho e referência|O seu desenho e a referência na mesma tela.|Dois dedos aproximam a vista. O modo escolhido em cima diz como as imagens aparecem.
+Girar 0,5° para a esquerda|Gira a referência um pouco, para encaixar no desenho.|Toque várias vezes até alinhar.
+Girar 0,5° para a direita|Gira a referência um pouco, para encaixar no desenho.|Toque várias vezes até alinhar.
+Diminuir 1%|Diminui a referência em proporção.|Toque várias vezes até encaixar.
+Aumentar 1%|Aumenta a referência em proporção.|Toque várias vezes até encaixar.
+Espelhar a referência|Inverte a referência na horizontal, só nesta comparação.|Toque de novo para voltar.
+Vendo o desenho|Diz qual imagem está na tela.|Toque para ver a referência.
+Vendo a referência|Diz qual imagem está na tela.|Toque para ver o desenho.
+Alternar sozinho|Troca as imagens sem você tocar.|Ligue e ajuste o tempo de cada imagem.
+Modelo 3D|Cabeça, mão e corpo com luz ajustável, para usar como referência.|Escolha o modelo, acerte o ângulo e a luz e toque em Usar como referência.
+Usar como referência|Tira uma imagem do modelo como está na tela e leva para o painel de referência.|Acerte o ângulo e a luz antes. A imagem não entra nas camadas do desenho.
+Modelo 3D na tela|O modelo que você está vendo.|Arraste para girar. Com dois dedos, desloque e aproxime. No mouse, a roda aproxima e o botão direito desloca.
+Girar o modelo|Arrastar passa a girar o modelo.|Toque e arraste sobre o modelo.
+Deslocar o modelo|Arrastar passa a mover o modelo na tela.|Útil para quem usa só a caneta. Com os dedos, use dois.
+Afastar o modelo|Mostra o modelo menor.|Toque uma ou mais vezes.
+Aproximar o modelo|Mostra o modelo maior.|Toque uma ou mais vezes.
+Enquadrar o modelo|Mostra o modelo inteiro e centralizado. O ângulo não muda.|Toque uma vez.
+Cabeça|Mostra a cabeça com o pescoço.|Toque uma vez.
+Mão|Mostra a mão direita com o punho.|Toque uma vez.
+Corpo|Mostra o corpo inteiro em pé.|Toque uma vez.
+Superfície|O modelo com a pele lisa.|Bom para estudar luz e volume.
+Planos|O modelo dividido em faces simples.|Bom para entender onde a luz muda.
+Músculos|O modelo com músculos, tendões e ossos.|Bom para estudar anatomia. A pessoa não é a mesma da superfície, então a proporção muda um pouco.
+Luz frontal|Luz vinda da frente.|Mostra a forma com poucas sombras.
+Luz 45°|Luz do alto, à esquerda.|É a luz clássica de estudo.
+Luz lateral|Luz vinda do lado esquerdo.|Divide a forma em claro e escuro.
+Luz contraluz|Luz vinda de trás.|Destaca a silhueta com um fio de luz.
+Luz de baixo|Luz vinda de baixo.|Inverte as sombras. Bom para clima dramático.
+Direção|De que lado vem a luz principal.|0° é de frente, −90° é da esquerda, 90° da direita e 180° de trás.
+Altura|Se a luz vem do alto ou de baixo.|90° é bem de cima e −90° bem de baixo.
+Intensidade|A força da luz principal.|Arraste. Segure para digitar o número.
+Luz ambiente|Clareia as sombras por igual.|Use pouco para ter contraste.
+Distância focal|A lente da câmera. Número baixo exagera a perspectiva.|O modelo continua do mesmo tamanho. Use 24 para perspectiva forte e 85 para retrato.
+Vista|Leva a câmera para um ângulo pronto.|Toque. Depois ajuste arrastando.
+Créditos dos modelos|Quem fez os modelos 3D e com qual licença.|Toque para ler.
+Exercícios e histórico|Salva o desenho e abre a tela Estudo.|Toque para começar um exercício ou rever os estudos guardados.
 menu/Caneta (menu)|Pressão, estabilizador, botões da caneta e desenho com o dedo.|Toque para abrir a lista.
 Caneta|Traço firme para contorno e arte-final.|Escolha o pincel no submenu e desenhe. Mais força deixa o traço mais grosso.
 Zoom e rotação; toque para enquadrar|Mostra o zoom e o giro da tela.|Toque para ver o desenho inteiro de novo.

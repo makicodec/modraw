@@ -43,7 +43,12 @@ val GROUPS = listOf(listOf("Caneta", "Lápis"), listOf("Pincel", "Aerógrafo", "
 class Row(val id: Int, val depth: Int, val name: String, val kind: Kind, val visible: Boolean, val opacity: Int, val mode: Mode, val clip: Boolean, val lockAlpha: Boolean, val locked: Boolean, val reference: Boolean, val draft: Boolean, val mask: Boolean, val maskOn: Boolean, val open: Boolean, val anim: Boolean, val tint: Boolean, val tone: Int, val border: Int, val thumb: Bitmap?)
 
 /** Conteúdo destacado durante mover/transformar. */
-class Float0(val px: IntArray, val w: Int, val h: Int, val x: Int, val y: Int, val bmp: Bitmap, val layer: Int, val before: Snap)
+class Float0(val px: IntArray, val w: Int, val h: Int, val x: Int, val y: Int, val bmp: Bitmap, val layer: Int, val before: Snap) {
+    private var gray: Bitmap? = null; private var by: Values? = null
+    /** O que aparece na tela: a própria imagem ou a versão em cinza. */
+    fun shown(v: Values?): Bitmap { if (v == null) return bmp; if (by !== v) { gray = tint(bmp, v); by = v }; return gray!! }
+}
+fun tint(b: Bitmap, v: Values): Bitmap { val w = b.width; val o = Bitmap.createBitmap(w, b.height, Bitmap.Config.ARGB_8888); val n = 64; val p = IntArray(w * n); var y = 0; while (y < b.height) { val h = minOf(n, b.height - y); b.getPixels(p, 0, w, 0, y, w, h); v.apply(p); o.setPixels(p, 0, w, 0, y, w, h); y += h }; return o }
 
 class Ed(val x: Context, val file: File, var title: String) {
     private val ex = Executors.newSingleThreadExecutor { r -> Thread(r, "nq-work").apply { priority = 8 } }
@@ -157,24 +162,31 @@ class Ed(val x: Context, val file: File, var title: String) {
 
     /* ---------- exibição ---------- */
     private val B = 4 * TS
+    /** Sobreposição entre blocos vizinhos: com zoom reduzido, 1 px deixava aparecer uma linha fraca na emenda. */
+    private val LAP = 8
+    /** Checagem de valores: vale só para os blocos exibidos. O documento, o arquivo e a exportação nunca passam por aqui. */
+    @Volatile var values: Values? = null; private set
+    private val vseq = java.util.concurrent.atomic.AtomicInteger()
+    fun view(v: Values?) { values = v; val k = vseq.incrementAndGet(); work(false, { if (k == vseq.get()) compose(IRect(0, 0, w, h)) }); onFrame() }
     fun refresh() {   // thread de trabalho
         if (w != doc.w || h != doc.h || tiles.isEmpty()) {
             val nw = (doc.w + B - 1) / B; val nh = (doc.h + B - 1) / B
-            val t = Array(nw * nh) { i -> Bitmap.createBitmap(minOf(B + 1, doc.w - i % nw * B), minOf(B + 1, doc.h - i / nw * B), Bitmap.Config.ARGB_8888).apply { setHasAlpha(false); setHasMipMap(true) } }
+            val t = Array(nw * nh) { i -> Bitmap.createBitmap(minOf(B + LAP, doc.w - i % nw * B), minOf(B + LAP, doc.h - i / nw * B), Bitmap.Config.ARGB_8888).apply { setHasAlpha(false); setHasMipMap(true) } }
             val dw = doc.w; val dh = doc.h; tiles = arrayOf(); w = dw; h = dh; bw = nw; bh = nh; tiles = t; sym.cx = dw / 2f; sym.cy = dh / 2f
         }
         compose(IRect(0, 0, w, h)); selOutline(); model()
     }
     fun compose(r: IRect) {
         if (r.empty) return
-        val x0 = r.x0 / TS; val y0 = r.y0 / TS; val nx = (r.x1 - 1) / TS - x0 + 1; val ny = (r.y1 - 1) / TS - y0 + 1; val tl = tiles; val stride = bw
+        val x0 = r.x0 / TS; val y0 = r.y0 / TS; val nx = (r.x1 - 1) / TS - x0 + 1; val ny = (r.y1 - 1) / TS - y0 + 1; val tl = tiles; val stride = bw; val vl = values
         Par.each(nx * ny) { i ->
             val tx = x0 + i % nx; val ty = y0 + i / nx; val p = doc.renderTile(tx, ty); val cw = minOf(TS, w - tx * TS); val ch = minOf(TS, h - ty * TS)
             if (doc.paper == 0) for (y in 0 until ch) for (x in 0 until cw) { val k = y * TS + x; val c = p[k]; if (c ushr 24 != 255) p[k] = over(if ((x / 16 + y / 16) % 2 == 0) 0xffffffff.toInt() else 0xffd9ddd2.toInt(), c) }
+            vl?.apply(p)
             val bi = ty / 4 * stride + tx / 4; tl[bi].setPixels(p, 0, TS, tx % 4 * TS, ty % 4 * TS, cw, ch)
-            // 1 px repetido no vizinho de cima e da esquerda: evita emendas visíveis com zoom fracionado
+            // a borda repetida no vizinho de cima e da esquerda evita emendas visíveis
             val lx = tx % 4 == 0 && tx > 0; val ly = ty % 4 == 0 && ty > 0
-            if (lx) tl[bi - 1].setPixels(p, 0, TS, 4 * TS, ty % 4 * TS, 1, ch); if (ly) tl[bi - stride].setPixels(p, 0, TS, tx % 4 * TS, 4 * TS, cw, 1); if (lx && ly) tl[bi - stride - 1].setPixels(p, 0, TS, 4 * TS, 4 * TS, 1, 1)
+            if (lx) tl[bi - 1].setPixels(p, 0, TS, 4 * TS, ty % 4 * TS, minOf(LAP, cw), ch); if (ly) tl[bi - stride].setPixels(p, 0, TS, tx % 4 * TS, 4 * TS, cw, minOf(LAP, ch)); if (lx && ly) tl[bi - stride - 1].setPixels(p, 0, TS, 4 * TS, 4 * TS, minOf(LAP, cw), minOf(LAP, ch))
         }
         ui.post { onFrame() }
     }
@@ -349,6 +361,10 @@ class Ed(val x: Context, val file: File, var title: String) {
         val k = minOf(1f, 480f / maxOf(w, h)); val a = maxOf(1, (w * k).toInt()); val b = maxOf(1, (h * k).toInt()); val op0 = doc.paper; val f = Raster.resize(doc.flatten(), w, h, a, b); if (op0 == 0) for (i in f.indices) f[i] = over(-1, f[i]); File(file.path.removeSuffix(".nqm") + ".png").outputStream().buffered().use { Files.png(f, a, b, it) }
         File(file.path.removeSuffix(".nqm") + ".txt").writeText(title); dirty = false
     }) { then() }
+    /** Guarda o estado atual num estudo: imagem final, e o projeto quando o desenho mora na galeria. Não muda o desenho nem o arquivo aberto. */
+    fun keep(s: Study, ref: File?, then: () -> Unit) = work(true, { s.dir.mkdirs(); if (file.path != s.art.path) s.art.outputStream().use { Files.save(doc, it) }; val p = doc.flatten()
+        for ((f, m) in listOf(s.final to 2048f, s.thumb to 480f)) { val k = minOf(1f, m / maxOf(w, h)); val a = maxOf(1, (w * k).toInt()); val b = maxOf(1, (h * k).toInt()); val q = if (k == 1f) p.clone() else Raster.resize(p, w, h, a, b); for (i in q.indices) q[i] = over(-1, q[i]); f.outputStream().buffered().use { Files.png(q, a, b, it) } }
+        if (ref != null && ref.path != s.ref.path) ref.copyTo(s.ref, true) }) { then() }
     fun close() { ex.shutdown() }
     companion object { var clip: Triple<IntArray, Int, Int>? = null; var clipX = 0; var clipY = 0 }
 }

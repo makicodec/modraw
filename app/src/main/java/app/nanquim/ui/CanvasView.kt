@@ -2,6 +2,7 @@ package app.nanquim.ui
 
 import android.content.Context
 import android.graphics.*
+import android.os.SystemClock
 import android.view.*
 import app.nanquim.engine.*
 import kotlin.math.*
@@ -44,12 +45,12 @@ class CanvasView(x: Context, private val ed: Ed) : View(x) {
     /* ---------- desenho ---------- */
     private val bmpM = Matrix()
     override fun onDraw(c: Canvas) {
-        c.drawColor(Th.p.bg); val t = ed.tiles; if (t.isEmpty()) return
+        c.drawColor(Th.p.mat); val t = ed.tiles; if (t.isEmpty()) return
         if (!fitted) fit(false)
         c.save(); c.concat(m); bp.isFilterBitmap = scale < 3f; val B = 4 * TS
         p.style = Paint.Style.FILL; p.color = 0x33000000; val e = d2(dp(2).toFloat()); c.drawRect(-e, -e, ed.w + e, ed.h + e, p)
         for (i in t.indices) { val x = i % ed.bw * B; val y = i / ed.bw * B; if (!c.quickReject(x.toFloat(), y.toFloat(), (x + B).toFloat(), (y + B).toFloat())) c.drawBitmap(t[i], x.toFloat(), y.toFloat(), bp) }
-        ed.flo?.let { f -> val fp = Paint(Paint.FILTER_BITMAP_FLAG or 1); val ms = ed.mesh; if (ms != null) c.drawBitmapMesh(f.bmp, ed.meshN - 1, ed.meshN - 1, ms, 0, null, 0, fp) else { bmpM.setPolyToPoly(floatArrayOf(0f, 0f, f.w.toFloat(), 0f, f.w.toFloat(), f.h.toFloat(), 0f, f.h.toFloat()), 0, ed.quad, 0, 4); c.drawBitmap(f.bmp, bmpM, fp) } }
+        ed.flo?.let { f -> val fp = Paint(Paint.FILTER_BITMAP_FLAG or 1); val ms = ed.mesh; if (ms != null) c.drawBitmapMesh(f.shown(ed.values), ed.meshN - 1, ed.meshN - 1, ms, 0, null, 0, fp) else { bmpM.setPolyToPoly(floatArrayOf(0f, 0f, f.w.toFloat(), 0f, f.w.toFloat(), f.h.toFloat(), 0f, f.h.toFloat()), 0, ed.quad, 0, 4); c.drawBitmap(f.shown(ed.values), bmpM, fp) } }
         if (grid > 0) { p.style = Paint.Style.STROKE; p.strokeWidth = d2(1f); p.color = 0x55557C1E; var g = 0f; while (g <= ed.w) { c.drawLine(g, 0f, g, ed.h.toFloat(), p); g += grid }; g = 0f; while (g <= ed.h) { c.drawLine(0f, g, ed.w.toFloat(), g, p); g += grid } }
         if (scale >= 12f) { p.style = Paint.Style.STROKE; p.strokeWidth = d2(1f); p.color = 0x30808080; val a = doc(0f, 0f).clone(); val b = doc(width.toFloat(), height.toFloat()).clone(); val x0 = maxOf(0f, floor(minOf(a[0], b[0]))); val x1 = minOf(ed.w.toFloat(), maxOf(a[0], b[0])); val y0 = maxOf(0f, floor(minOf(a[1], b[1]))); val y1 = minOf(ed.h.toFloat(), maxOf(a[1], b[1])); if (rot == 0f) { var q = x0; while (q <= x1) { c.drawLine(q, y0, q, y1, p); q++ }; q = y0; while (q <= y1) { c.drawLine(x0, q, x1, q, p); q++ } } }
         c.restore(); overlay(c)
@@ -126,7 +127,10 @@ class CanvasView(x: Context, private val ed: Ed) : View(x) {
     private fun anchor() { tap0.fill(Float.NaN); hold = 0f; moving = false }
     private fun isTap(ms: Long) = maxN > 1 && !bad && (ms < 500 && tapSpread < dp(18) || ms < 280 && tapSpread < dp(30))
     private fun spread(e: MotionEvent) { for (i in 0 until e.pointerCount) { val k = e.getPointerId(i) * 2; if (k > 18) continue; if (tap0[k].isNaN()) { tap0[k] = e.getX(i); tap0[k + 1] = e.getY(i) } else { val d = hypot(e.getX(i) - tap0[k], e.getY(i) - tap0[k + 1]); hold = maxOf(hold, d); tapSpread = maxOf(tapSpread, d) } } }
-    override fun onTouchEvent(e: MotionEvent): Boolean {
+    /** Desenho travado: na pausa entre poses e enquanto se observa a referência. O traço em andamento termina onde está. */
+    var locked = false; private set
+    fun lock(on: Boolean) { if (on && !locked) { removeCallbacks(longPress); if (drawing) { drawing = false; ed.end() }; abandon(SystemClock.uptimeMillis()); pid = -1 }; locked = on }
+    override fun onTouchEvent(e: MotionEvent): Boolean { if (locked) return true
         val pen = isPen(e, e.actionIndex); val a = e.actionMasked
         if (a != MotionEvent.ACTION_DOWN) { if (e.deviceId != devId) return true }       // resto de um gesto que a caneta já substituiu
         else { if (!pen && pid >= 0 && !finger1 && e.deviceId != devId) return true; if (pid >= 0 || nav || picking) abandon(e.eventTime) }     // com a caneta riscando, a mão não interrompe

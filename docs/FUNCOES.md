@@ -53,11 +53,19 @@ Sim = funciona. Parte = existe de forma mais simples. Não = ainda não existe.
 | Quadros com papel cebola, exportar GIF | sim | sim | Sim |
 | Linha do tempo com câmera, som e vídeo | sim | parte | Não |
 | **3D** | | | |
-| Modelos e poses 3D | sim | não | Não |
+| Modelos 3D de cabeça, mão e corpo, com luz ajustável | sim | não | Sim, como referência |
+| Poses personalizadas no modelo 3D | sim | não | Não |
 | **Arquivos** | | | |
 | PNG, JPG, WebP, PSD, ORA | sim | sim | Sim |
 | Abrir o .clip do Clip Studio | sim | não | Não |
 | Gravar o processo em vídeo | sim | sim | Não |
+| **Estudo** | | | |
+| Painel de referência com zoom, giro e espelho, preso ao lado ou solto | sim | sim | Sim |
+| Cronômetro por blocos e histórico de estudos | não | não | Sim |
+| Checagem de valores em cinza, com 3, 4 ou 5 tons | parcial | parcial | Sim |
+| Comparação medida com a referência (sobrepor, alternar, dividir, medir) | não | não | Sim |
+| Sessão de poses com tempo contado, da pasta da pessoa | não | não | Sim |
+| Desenho de memória | não | não | Sim |
 | **App** | | | |
 | Tutorial por toque, tema matchá, rotação da tela | não | não | Sim |
 | Atualizar por um botão | sim | parte | Sim |

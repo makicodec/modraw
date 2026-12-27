@@ -1,0 +1,13 @@
+Superfície e planos (cabeça, mão e corpo)
+Human Base Meshes v1.4.1, Blender Studio e comunidade Blender. Domínio público, CC0 1.0.
+blender.org/download/demo-files
+
+Músculos (cabeça, mão e corpo)
+Écorché, de Charleeh, com licença CC BY-SA 4.0. Feito a partir de BodyParts3D, © The Database Center for Life Science, CC BY 4.0, e de Z-Anatomy, de Gauthier Kervyn, CC BY-SA 4.0.
+github.com/Charleeh/ecorche
+dbarchive.biosciencedbc.jp/en/bodyparts3d
+z-anatomy.com
+
+O que foi mudado no Modraw
+Os modelos foram reduzidos, cortados e convertidos para o formato do app. Os arquivos de músculos do Modraw seguem a mesma licença, CC BY-SA 4.0.
+creativecommons.org/licenses/by-sa/4.0
