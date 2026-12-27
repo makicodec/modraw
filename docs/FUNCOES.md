@@ -62,6 +62,7 @@ Sim = funciona. Parte = existe de forma mais simples. Não = ainda não existe.
 | Músculos que acompanham a pose, com nível de detalhe | não | não | Sim, de 0 a 100 |
 | Salvar o modelo em .stl | não | não | Sim |
 | Transformar a vista do modelo 3D em desenho, com linhas, sombras, profundidade e perspectiva em camadas | parte | não | Sim |
+| Músculos no modelo 3D, com fibras, tendões, nomes, cores e dicas de desenho | não | não | Sim, 86 partes com nome |
 | Cabelos no corpo 3D, com cor à escolha | parte | não | Sim, 49 penteados em 8 tipos |
 | Desenhar sobre o corpo 3D (o risco acompanha pose e tipo de corpo) | não | não | Sim |
 | **Arquivos** | | | |

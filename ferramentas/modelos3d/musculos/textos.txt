@@ -1,0 +1,88 @@
+frontal|Frontal|frontalis|Levanta as sobrancelhas e enruga a testa.|As fibras sobem retas. As rugas da testa são o contrário: linhas deitadas, cruzando as fibras.
+temporal|Temporal|temporalis|Fecha a boca e morde.|É um leque na lateral da cabeça. Marca o plano do lado, logo atrás da sobrancelha.
+olho|Olho|bulbus oculi|Enxerga.|É uma bola. As pálpebras dão a volta nela, por isso têm espessura e curva.
+orbicular_olhos|Orbicular dos olhos|orbicularis oculi|Fecha e aperta os olhos.|São anéis em volta do olho. No sorriso de verdade ele sobe e faz as ruguinhas do canto.
+nariz|Nariz|cartilagines nasi|Dá forma à ponta e às asas do nariz.|Aqui é cartilagem, não músculo. Pense em uma bola na ponta e duas menores nas asas.
+nasal|Nasal e prócero|nasalis, procerus|Franze o nariz e junta a pele entre as sobrancelhas.|Cobre as laterais do nariz. Em um rosto bravo, faz rugas deitadas na raiz do nariz.
+levantador_labio|Levantadores do lábio|levator labii superioris|Sobem o lábio de cima.|Descem do olho até o canto do nariz e o lábio. Fazem a dobra que vai do nariz à boca.
+zigomatico|Zigomático|zygomaticus major|Puxa o canto da boca para cima: é o músculo do sorriso.|Faixa inclinada da maçã do rosto até o canto da boca. No sorriso, a bochecha sobe e enche.
+orbicular_boca|Orbicular da boca|orbicularis oris|Fecha, aperta e faz bico com os lábios.|Anéis em volta da boca, apoiados na curva dos dentes. A boca nunca é reta como um papel.
+masseter|Masseter|masseter|Fecha a mandíbula com força.|Bloco no canto do rosto, da maçã até o ângulo da mandíbula. Forte, deixa o rosto quadrado.
+abaixadores_labio|Abaixadores do lábio e mentual|depressor labii, mentalis|Descem o canto da boca e sobem o queixo.|Fazem a cara triste. No choro, o queixo fica cheio de furinhos.
+maca_rosto|Maçã do rosto|os zygomaticum|Protege o olho e segura a bochecha.|É osso perto da pele. Vira a frente do rosto para o lado: a sombra muda aqui.
+mandibula|Mandíbula|mandibula|Abre e fecha a boca.|O osso aparece em toda a beirada. Siga da orelha ao ângulo e do ângulo ao queixo.
+cranio|Crânio|cranium|Protege o cérebro.|É maior do que parece. Desenhe a caixa inteira antes do cabelo.
+orelha|Orelha|auricula|Recebe o som.|Fica entre a sobrancelha e a base do nariz, inclinada um pouco para trás.
+esternocleidomastoideo|Esternocleidomastóideo|sternocleidomastoideus|Gira e inclina a cabeça.|Corda grossa, de trás da orelha até o meio das clavículas. É o músculo mais importante do pescoço: salta quando a cabeça vira.
+infra_hioideos|Músculos da garganta|infrahyoidei|Ajudam a engolir e a falar.|Faixa reta na frente do pescoço, entre as duas cordas. Nela fica o pomo de adão.
+pescoco_fundo|Fundo do pescoço|scaleni, levator scapulae|Seguram e inclinam o pescoço.|Ficam no fundo do triângulo entre a corda do pescoço e o trapézio. Quase sempre estão na sombra.
+trapezio|Trapézio|trapezius|Sobe, junta e abaixa os ombros.|Losango grande da nuca ao meio das costas. De frente, é a rampa entre o pescoço e o ombro.
+deltoide_frente|Deltoide, parte da frente|deltoideus, pars clavicularis|Levanta o braço para a frente.|Sai da clavícula. Um sulco o separa do peito.
+deltoide_lado|Deltoide, parte do lado|deltoideus, pars acromialis|Levanta o braço para o lado.|É o ponto mais largo do ombro. As três partes juntas formam uma gota que termina em ponta no meio do braço.
+deltoide_tras|Deltoide, parte de trás|deltoideus, pars spinalis|Leva o braço para trás.|Sai da escápula. De costas, vira uma faixa inclinada até o lado do braço.
+peitoral|Peitoral maior|pectoralis major|Puxa o braço para a frente e para dentro.|Leque que se torce antes de chegar ao braço e passa por baixo do deltoide. Com o braço para cima, ele estica e a borda de baixo some.
+serratil|Serrátil anterior|serratus anterior|Segura e empurra a escápula para a frente.|Dentes nas costelas, embaixo do braço. Encaixam nos dentes do oblíquo como dedos cruzados.
+grande_dorsal|Grande dorsal|latissimus dorsi|Puxa o braço para baixo e para trás.|Folha larga da cintura até o braço. Faz o V das costas e a parede de trás da axila.
+redondo_maior|Redondo maior|teres major|Ajuda o grande dorsal a puxar o braço.|Rolinho cheio embaixo da escápula. Salta quando o braço sobe.
+redondo_menor|Redondo menor|teres minor|Gira o braço para fora.|Faixa fina entre o infraespinal e o redondo maior.
+infraespinal|Infraespinal|infraspinatus|Gira o braço para fora.|Triângulo cheio em cima da escápula. Quando a escápula anda, ele anda junto.
+obliquo_externo|Oblíquo externo|obliquus externus abdominis|Gira e inclina o tronco.|Fibras na direção de uma mão no bolso. Embaixo, faz a almofada da cintura, em cima do osso da bacia.
+reto_abdome|Reto do abdome|rectus abdominis|Dobra o tronco para a frente.|Duas colunas, com tendões que cruzam e formam os gomos. Os cortes não são retos nem iguais dos dois lados.
+linha_alba|Linha alba|linea alba|Une os dois lados da barriga.|Sulco no meio, do peito ao umbigo. Abaixo do umbigo ele quase some.
+fascia_lombar|Lâmina da lombar|fascia thoracolumbalis|Prende os músculos das costas à bacia.|Losango claro e liso embaixo das costas. Dos dois lados passam as colunas que seguram a espinha.
+biceps|Bíceps|biceps brachii|Dobra o cotovelo e vira a palma para cima.|Com o braço dobrado, encurta e vira uma bola. Esticado, fica longo e baixo. Termina antes do cotovelo, em um tendão.
+braquial|Braquial|brachialis|Dobra o cotovelo.|Aparece dos dois lados, embaixo do bíceps, mais perto do cotovelo.
+coracobraquial|Coracobraquial|coracobrachialis|Aproxima o braço do corpo.|Só aparece na axila, com o braço levantado.
+triceps|Tríceps|triceps brachii|Estica o cotovelo.|Ferradura atrás do braço. A parte de fora é mais alta e a de dentro desce mais. Embaixo há uma placa lisa de tendão.
+anconeo|Ancôneo|anconeus|Ajuda a esticar o cotovelo.|Triângulo pequeno ao lado da ponta do cotovelo.
+braquiorradial|Braquiorradial|brachioradialis|Dobra o cotovelo com o polegar para cima.|Começa acima do cotovelo e faz a curva de fora do antebraço. Ele torce junto quando a mão gira.
+extensor_radial|Extensores radiais do carpo|extensor carpi radialis|Dobram a mão para trás.|Ficam ao lado do braquiorradial. Os dois juntos fazem a parte mais cheia do antebraço.
+extensor_dedos|Extensor dos dedos|extensor digitorum|Estica os dedos.|Vira quatro tendões, que aparecem nas costas da mão como as varetas de um leque.
+extensor_ulnar|Extensor ulnar do carpo|extensor carpi ulnaris|Leva a mão para trás e para o lado do dedo mínimo.|Corre junto do osso do cotovelo até o lado do dedo mínimo.
+polegar_longos|Músculos longos do polegar|abductor pollicis longus, extensor pollicis brevis|Abrem e esticam o polegar.|Cruzam o antebraço perto do punho, em diagonal. Com o polegar aberto, os tendões fazem uma covinha.
+flexor_ulnar|Flexor ulnar do carpo|flexor carpi ulnaris|Dobra a mão para o lado do dedo mínimo.|Faz a borda de dentro do antebraço, reta e longa.
+palmar_longo|Palmar longo|palmaris longus|Dobra o punho e estica a pele da palma.|Tendão fino no meio do punho. Muita gente nasce sem ele.
+flexor_radial|Flexor radial do carpo|flexor carpi radialis|Dobra a mão para o lado do polegar.|É o tendão que mais aparece no punho, do lado do polegar.
+pronador_redondo|Pronador redondo|pronator teres|Gira a palma para baixo.|Faixa curta e inclinada, na dobra do cotovelo.
+flexor_dedos|Flexor dos dedos|flexor digitorum superficialis|Fecha os dedos.|Fica por baixo dos outros e dá volume ao antebraço. Perto do punho sobram só os tendões.
+tenar|Músculos da base do polegar|thenar|Levam o polegar até os outros dedos.|Almofada em forma de gota. É a parte mais alta da palma.
+hipotenar|Músculos da base do dedo mínimo|hypothenar|Mexem o dedo mínimo.|Almofada longa na borda da palma, mais baixa que a do polegar.
+interosseos|Interósseos|interossei dorsales|Abrem e fecham os dedos em leque.|Ficam entre os ossos da mão. O maior enche o espaço entre o polegar e o indicador.
+ossos_mao|Dedos e nós da mão|phalanges, metacarpi|Dão a forma aos dedos.|Nas costas da mão tudo é duro e reto; na palma, macio. Os nós formam um arco, não uma linha.
+clavicula|Clavícula|clavicula|Liga o ombro ao peito.|Tem a forma de um S deitado. Sobe quando o braço sobe.
+esterno|Esterno|sternum|Une as costelas na frente.|Placa lisa entre os dois peitorais. Em cima há uma covinha, boa para medir o corpo.
+escapula|Escápula|scapula|Desliza nas costas e dá alcance ao braço.|A crista dela aparece como uma linha inclinada. Ela gira quando o braço passa da altura do ombro.
+cotovelo|Cotovelo|olecranon, epicondyli|É a dobradiça do braço.|São três pontos de osso. Com o braço esticado, ficam em linha; dobrado, formam um triângulo.
+gluteo_maximo|Glúteo máximo|gluteus maximus|Leva a coxa para trás e levanta o corpo.|Fibras inclinadas, do centro para fora e para baixo. A dobra de baixo é de gordura e fica mais reta que o músculo.
+gluteo_medio|Glúteo médio|gluteus medius|Abre a perna e segura a bacia ao andar.|Leque acima e ao lado do glúteo maior. Entre os dois há uma parte funda no quadril.
+tensor_fascia|Tensor da fáscia lata|tensor fasciae latae|Ajuda a dobrar e a girar a coxa.|Gota na frente do quadril, abaixo da ponta do osso da bacia.
+trato_iliotibial|Trato iliotibial|tractus iliotibialis|Firma o joelho pelo lado de fora.|Faixa longa e chata na lateral da coxa. Deixa esse lado mais reto.
+bacia|Bacia|os coxae|Sustenta o tronco e prende as pernas.|As duas pontas da frente ficam perto da pele. Ligue uma à outra para ver a inclinação do quadril.
+sacro|Sacro|os sacrum|Liga a espinha à bacia.|Triângulo liso no fim das costas, com uma covinha em cada canto de cima.
+sartorio|Sartório|sartorius|Dobra e gira a coxa, como para cruzar as pernas.|Fita que cruza a coxa, do quadril até a parte de dentro do joelho. Separa a frente da coxa do lado de dentro.
+reto_femoral|Reto femoral|rectus femoris|Estica o joelho e levanta a coxa.|No meio da coxa. O tendão começa bem acima do joelho.
+vasto_lateral|Vasto lateral|vastus lateralis|Estica o joelho.|Faz a curva de fora da coxa. Termina mais alto que o de dentro.
+vasto_medial|Vasto medial|vastus medialis|Estica o joelho.|Gota cheia acima do joelho, do lado de dentro. Desce mais que o de fora.
+adutores|Adutores|adductores|Fecham as pernas.|Enchem a parte de cima, por dentro da coxa. Formam uma massa só, macia.
+gracil|Grácil|gracilis|Fecha a perna e dobra o joelho.|Fita fina que faz a linha de dentro da coxa.
+biceps_femoral|Bíceps femoral|biceps femoris|Dobra o joelho.|Atrás da coxa, por fora. O tendão salta ao lado do joelho dobrado.
+semitendineo|Semitendíneo|semitendinosus|Dobra o joelho.|Atrás da coxa, por dentro. Vira um tendão fino e comprido, fácil de ver no joelho dobrado.
+semimembranaceo|Semimembranáceo|semimembranosus|Dobra o joelho.|Fica por baixo do semitendíneo e aparece dos dois lados dele.
+patela|Patela|patella|Protege o joelho e ajuda a esticar a perna.|É um escudo pequeno. Embaixo dela, um tendão grosso chega até a canela.
+tibia|Tíbia|tibia|Sustenta o peso do corpo.|A canela é osso sob a pele, do joelho ao tornozelo, com uma curva leve.
+fibula|Fíbula|fibula|Forma o tornozelo por fora.|Só aparecem as pontas. O tornozelo de fora é sempre mais baixo que o de dentro.
+gastrocnemio|Gastrocnêmio|gastrocnemius|Levanta o calcanhar.|São as duas barrigas da panturrilha. A de fora é mais alta, a de dentro desce mais.
+soleo|Sóleo|soleus|Levanta o calcanhar e segura o corpo em pé.|Aparece dos dois lados, embaixo da panturrilha. Faz a passagem suave até o tendão.
+tendao_aquiles|Tendão de Aquiles|tendo calcaneus|Puxa o calcanhar para cima.|Largo em cima, estreito no tornozelo e largo de novo no calcanhar.
+tibial_anterior|Tibial anterior|tibialis anterior|Levanta o pé.|Ao lado da canela, por fora. O tendão cruza o tornozelo para o lado de dentro.
+extensor_longo_pe|Extensor longo dos dedos|extensor digitorum longus|Estica os dedos do pé.|Vira um leque de tendões em cima do pé.
+fibulares|Fibulares|fibularis longus et brevis|Viram a sola do pé para fora.|Linha reta na lateral da perna. O tendão passa por trás do tornozelo de fora.
+flexores_perna|Flexores profundos|flexor digitorum longus, tibialis posterior|Dobram os dedos e firmam o arco do pé.|Só aparecem atrás do tornozelo de dentro.
+extensor_curto_pe|Extensor curto dos dedos|extensor digitorum brevis|Ajuda a esticar os dedos do pé.|Bolinha macia em cima do pé, na frente do tornozelo de fora.
+abdutor_halux|Abdutor do dedão|abductor hallucis|Afasta o dedão.|Enche a borda de dentro do pé, embaixo do arco.
+abdutor_minimo_pe|Abdutor do dedo mínimo|abductor digiti minimi|Afasta o dedo mínimo.|Faz a borda de fora do pé, que encosta toda no chão.
+planta_pe|Sola do pé|planta pedis|Segura o arco e amortece o passo.|São três apoios: o calcanhar e as duas bolas da frente. Entre eles o pé levanta.
+calcaneo|Calcanhar|calcaneus|Recebe o peso no passo.|É uma bola atrás, mais estreita que a frente do pé.
+palma_mao|Lâmina da palma|aponeurosis palmaris|Protege a palma e firma a pele.|É o centro fundo da palma, entre as almofadas. As dobras da mão passam por aqui.
+ossos_pe|Ossos do pé|tarsus, metatarsi|Formam o arco do pé.|O pé é uma cunha: alto no tornozelo e baixo nos dedos. O lado de dentro é mais alto.
+corte|Corte|sectio|Aqui o modelo foi cortado.|A forma do corte ajuda a ver o volume: repare que ela não é um círculo perfeito.

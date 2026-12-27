@@ -13,7 +13,7 @@ import javax.microedition.khronos.opengles.GL10
 import kotlin.math.*
 
 /** O que a placa de vídeo precisa para um quadro. Calculado na tela principal e entregue pronto. */
-class Shot3(m: Mesh3, s: Scene3, asp: Float, val fine: Boolean, /** Para virar desenho: os fios marcam menos a luz. */ val calm: Boolean = false) { val real = s.real
+class Shot3(m: Mesh3, s: Scene3, asp: Float, val fine: Boolean, /** Para virar desenho: os fios marcam menos a luz. */ val calm: Boolean = false) { val real = s.real; /** Detalhe das fibras, músculo tocado, cores de estudo e linhas de contorno. */ val flesh = floatArrayOf(s.detail, s.sel.toFloat(), if (s.look == Coat.CORES) 1f else 0f, if (s.lines) 1f else 0f)
     val view = s.cam.view(m, asp); val dir = s.lamp.dir(); val power = s.lamp.power; val hard = s.lamp.hard; val soft = s.lamp.soft; val map: FloatArray; val range: Float; val depth: Float; val blur: Float
     init { val (q, r) = s.lamp.map(m, view, asp); map = q; range = r; val d = sqrt((0 until 3).sumOf { (m.hi[it] - m.lo[it]).toDouble().pow(2) }).toFloat() * 1.02f; depth = 1 / d; val big = min(d, .6f); blur = big * (.075f * (1 - hard).pow(1.6f) + .003f) }
 }
@@ -35,23 +35,32 @@ vec3 fio(vec4 g,float dens,float R){ float r=smoothstep(.15,1.,R); float s=floor
 class Stage3(private val fail: (String) -> Unit) : GLSurfaceView.Renderer {
     @Volatile var mesh: Mesh3? = null; @Volatile var shot: Shot3? = null; @Volatile var back = 0
     /** PELE: desenho sobre o corpo; nulo = sem textura. */ @Volatile var skin: Skin2D? = null; private val tex = SkinTex()
-    private var on: Mesh3? = null; private var vao = 0; private var bufs = IntArray(2); private var n = 0; private var paint = 0; private var wig = 0; private var dark = 0; private var sbo = 0; private var strand: ByteArray? = null; private var sfbo = 0; private var stex = 0; private var size = 0; private var w = 1; private var h = 1; private var ready = false
+    private var on: Mesh3? = null; private var vao = 0; private var bufs = IntArray(2); private var n = 0; private var paint = 0; private var wig = 0; private var meat = 0; private var fbo = 0; private var fib: ByteArray? = null; private var dark = 0; private var sbo = 0; private var strand: ByteArray? = null; private var sfbo = 0; private var stex = 0; private var size = 0; private var w = 1; private var h = 1; private var ready = false
     /** Aparelho mais lento: menos amostras na sombra enquanto o modelo se move. A imagem parada continua na melhor qualidade. */
     private var level = 0; private var last = 0L; private var sum = 0L; private var count = 0; val pace get() = level
-    private fun vs(hair: Boolean) = "#version 300 es\nlayout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec4 c; layout(location=3) in vec2 t; ${if (hair) "layout(location=4) in vec4 g; out highp vec4 vg; out float va;" else ""} out vec2 vt; uniform mat4 uV,uP; uniform vec4 uC; out vec3 vp,vn,vc; void main(){ vt=t; ${if (hair) "vg=g; va=c.a*2.55;" else ""} vec4 q=uV*vec4(p,1.); vp=q.xyz; vn=mat3(uV)*n; vc=uC.a>.5?uC.rgb:min(pow(c.rgb,vec3(2.2))*1.55,vec3(1.)); gl_Position=uP*q; }"
-    private fun fs(hair: Boolean) = """#version 300 es
+    private fun vs(hair: Boolean, meat: Boolean = false) = "#version 300 es\nlayout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec4 c; layout(location=3) in vec2 t; ${if (hair) "layout(location=4) in vec4 g; out highp vec4 vg; out float va;" else if (meat) "layout(location=5) in vec2 g; layout(location=6) in vec4 e; out highp vec2 vf; out highp vec4 ve;" else ""} out vec2 vt; uniform mat4 uV,uP; uniform vec4 uC; out vec3 vp,vn,vc; void main(){ vt=t; ${if (hair) "vg=g; va=c.a*2.55;" else if (meat) "vf=g*.04; ve=e;" else ""} vec4 q=uV*vec4(p,1.); vp=q.xyz; vn=mat3(uV)*n; vc=uC.a>.5?uC.rgb:min(pow(c.rgb,vec3(2.2))*1.55,vec3(1.)); gl_Position=uP*q; }"
+    private fun fs(hair: Boolean, meat: Boolean = false) = """#version 300 es
 precision highp float; precision highp sampler2DShadow;
 in vec3 vp,vn,vc; out vec4 o; uniform vec3 uL; uniform vec4 uI; uniform mat4 uS; uniform vec4 uB; uniform int uN; uniform sampler2DShadow uM; in vec2 vt; uniform sampler2D uK; uniform float uT; uniform vec3 uR,uQ;
-${if (hair) "in vec4 vg; in float va;" + Fios.GL else ""}
+${if (hair) "in vec4 vg; in float va;" + Fios.GL else if (meat) "in vec2 vf; in vec4 ve; uniform vec4 uF;" + Fios.GL else ""}
 float sombra(vec3 N){ vec3 q=(uS*vec4(vp+N*uB.w,1.)).xyz; vec3 g=mat3(uS)*N; g.z=min(g.z,-uB.z*.15); float a=6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); float sh=0.;
   for(int i=0;i<uN;i++){ float r=sqrt((float(i)+.5)/float(uN)); float t=a+float(i)*2.3999632; vec2 e=vec2(cos(t),sin(t))*r*uB.x; sh+=texture(uM,vec3(q.xy+e,q.z-uB.y*dot(e,g.xy)/g.z-uB.z*.0012)); }
   return sh/float(uN); }
-void main(){ vec3 A=vc; vec3 N=normalize(vn); vec3 V=normalize(-vp); float v=dot(N,V); if(v<0.) N-=2.*v*V; float d=dot(N,uL); vec3 c; ${if (hair) HAIR else BODY}
+void main(){ vec3 A=vc; vec3 N=normalize(vn); vec3 V=normalize(-vp); float v=dot(N,V); if(v<0.) N-=2.*v*V; ${if (meat) MEAT else ""} float d=dot(N,uL); vec3 c; ${if (hair) HAIR else BODY}
  c=mix(c,1.-exp(-(c-.7)/.3)*.3,step(.7,c)); o=vec4(mix(12.92*c,1.055*pow(max(c,1e-5),vec3(1./2.4))-.055,step(.0031308,c)),${if (hair) "clamp(f.z,0.,1.)" else "1."}); }"""
     private val vd = "#version 300 es\nlayout(location=0) in vec3 p; uniform mat4 uV,uS; void main(){ gl_Position=vec4((uS*(uV*vec4(p,1.))).xyz*2.-1.,1.); }"
     private val fd = "#version 300 es\nprecision mediump float; void main(){}"
 
     private companion object {
+        /** Músculos: vf traz a posição através (x) e ao longo (y) das fibras, em mm; ve, o músculo, o tendão, a distância até a borda e a força dos feixes.
+         * As fibras são três ruídos esticados, do fio ao feixe. Cada um some quando fica menor que um pixel, para não cintilar de longe, e aparece ao aproximar. */
+        const val MEAT = """{ float id=floor(ve.x*255.+.5); float ta=ve.y; float D=ve.z*12.75; float bu=id==2.?0.:ve.w; float fb=smoothstep(.0,.1,bu)*smoothstep(.1,.75,uF.x); float w=fwidth(vf.x)+1e-4;
+ float f1=clamp(1.5-w/.42,0.,1.),f2=clamp(1.5-w/1.2,0.,1.),f3=clamp(1.5-w/3.6,0.,1.); float r1=ruido(vec2(vf.x/.42+id*7.,vf.y/11.))-.5,r2=ruido(vec2(vf.x/1.25+id*3.,vf.y/26.))-.5,r3=ruido(vec2(vf.x/4.6+id,vf.y/75.))-.5; float bk=.35+bu*.65;
+ float e=(r1*f1*.55+r2*f2*.95+r3*f3*1.15*bk)*fb; vec3 cr=vec3(.95,.86,.67); float mt=ta*(1.-ta)*4.*(1.-uF.z*.5); A=mix(A,cr,clamp(e*mt*2.2,0.,.8)); A*=clamp(1.+e*mix(.95,.34,ta),.25,1.8);
+ float he=(r1*f1*.13+r2*f2*.42+r3*f3*1.5*bk)*fb*mix(1.,.55,ta)*.001; vec3 sx=dFdx(vp),sy=dFdy(vp); vec3 R1=cross(sy,N),R2=cross(N,sx); float dt=dot(sx,R1); vec3 gr=sign(dt)*(dFdx(he)*R1+dFdy(he)*R2); vec3 Nb=abs(dt)*N-gr; N=length(Nb)>1e-12?normalize(Nb):N;
+ float px=fwidth(D); float sm=(1.-smoothstep(.1,max(.6,px*1.05),D))*mix(.74,.36,smoothstep(.4,1.5,px))+exp(-D*.5)*.27; A*=1.-sm*mix(.12,1.,uF.x)*(id==2.?.3:1.);
+ if(uF.w>.5&&bu>.01){ float wu=fwidth(vf.y); float q=abs(fract(vf.y/8.)-.5)*8.; float lw=max(.3,wu*.8); A=mix(A,uF.z>.5?A*.22:vec3(.93,.80,.55),(1.-smoothstep(lw*.45,lw*1.25,q))*clamp(2.2-wu*.55,0.,1.)*.85); }
+ if(uF.y>=0.){ if(abs(uF.y-id)>.5) A=mix(A,vec3(dot(A,vec3(.3,.59,.11))*.55+.05),.8); else A=min(A*1.18+.015,vec3(1.)); } }"""
         const val BODY = """if(uT>.5){ vec4 k=texture(uK,vt); if(k.a>.002) A=A*(1.-k.a)+pow(k.rgb/k.a,vec3(2.2))*k.a; } float w=(1.-uI.y)*.12; float k=max((d+w)/(1.+w),0.); k=pow(k,1.+w); float sh=k>0.?sombra(N):1.;
  vec3 H=normalize(uL+V); float s=pow(max(dot(N,H),0.),mix(10.,34.,uI.y))*.07*step(0.,d); float amb=uI.z*(.72+.34*N.y)*(.62+.5*max(dot(N,V),0.));
  c=A*(amb+uI.x*k*sh)+uI.x*s*sh;"""
@@ -66,7 +75,7 @@ void main(){ vec3 A=vc; vec3 N=normalize(vn); vec3 V=normalize(-vp); float v=dot
     }
 
     override fun onSurfaceCreated(g: GL10?, c: EGLConfig?) { on = null; ready = false; size = 0; vao = 0; sfbo = 0; stex = 0; last = 0; tex.lost()
-        strand = null; sbo = 0; try { paint = program(vs(false), fs(false)); wig = program(vs(true), fs(true)); dark = program(vd, fd); ready = true } catch (e: IllegalStateException) { fail(e.message ?: "erro") } }
+        strand = null; sbo = 0; fib = null; fbo = 0; try { paint = program(vs(false), fs(false)); wig = program(vs(true), fs(true)); meat = program(vs(false, true), fs(false, true)); dark = program(vd, fd); ready = true } catch (e: IllegalStateException) { fail(e.message ?: "erro") } }
     private fun program(v: String, f: String): Int { val p = glCreateProgram(); for ((t, s) in listOf(GL_VERTEX_SHADER to v, GL_FRAGMENT_SHADER to f)) { val i = glCreateShader(t); glShaderSource(i, s); glCompileShader(i); val r = IntArray(1); glGetShaderiv(i, GL_COMPILE_STATUS, r, 0); check(r[0] != 0) { "sombreador: " + glGetShaderInfoLog(i) }; glAttachShader(p, i); glDeleteShader(i) }; glLinkProgram(p); val r = IntArray(1); glGetProgramiv(p, GL_LINK_STATUS, r, 0); check(r[0] != 0) { "sombreador: " + glGetProgramInfoLog(p) }; return p }
     override fun onSurfaceChanged(g: GL10?, a: Int, b: Int) { w = max(1, a); h = max(1, b) }
     private var made: IntArray? = null; private var flat = IntArray(0); private var raw: ByteBuffer? = null
@@ -76,9 +85,11 @@ void main(){ vec3 A=vc; vec3 N=normalize(vn); vec3 V=normalize(-vp); float v=dot
         for (i in 0 until nv) { val o = i * 5; val g = i * 3; flat[o] = p[g].toRawBits(); flat[o + 1] = p[g + 1].toRawBits(); flat[o + 2] = p[g + 2].toRawBits(); flat[o + 3] = b(q[g]) or (b(q[g + 1]) shl 10) or (b(q[g + 2]) shl 20); flat[o + 4] = if (c == null) -1 else (c[i * 4].toInt() and 255) or (c[i * 4 + 1].toInt() and 255 shl 8) or (c[i * 4 + 2].toInt() and 255 shl 16) or (c[i * 4 + 3].toInt() shl 24) }
         val r = raw!!; r.clear(); r.asIntBuffer().put(flat, 0, nv * 5); r.limit(nv * 20); glBindVertexArray(vao); glBindBuffer(GL_ARRAY_BUFFER, bufs[0]); glBufferData(GL_ARRAY_BUFFER, nv * 20, r, GL_DYNAMIC_DRAW)
         if (made !== m.idx) { val x = ByteBuffer.allocateDirect(m.idx.size * 4).order(ByteOrder.nativeOrder()); x.asIntBuffer().put(m.idx); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, bufs[1]); glBufferData(GL_ELEMENT_ARRAY_BUFFER, x.capacity(), x, GL_STATIC_DRAW); made = m.idx }
-        glEnableVertexAttribArray(0); glVertexAttribPointer(0, 3, GL_FLOAT, false, 20, 0); glEnableVertexAttribArray(1); glVertexAttribPointer(1, 4, GL_INT_2_10_10_10_REV, true, 20, 12); glEnableVertexAttribArray(2); glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, true, 20, 16); tex.points(m); hair(m); glBindVertexArray(0); n = m.idx.size; on = m }
+        glEnableVertexAttribArray(0); glVertexAttribPointer(0, 3, GL_FLOAT, false, 20, 0); glEnableVertexAttribArray(1); glVertexAttribPointer(1, 4, GL_INT_2_10_10_10_REV, true, 20, 12); glEnableVertexAttribArray(2); glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, true, 20, 16); tex.points(m); hair(m); fibers(m); glBindVertexArray(0); n = m.idx.size; on = m }
     /** O lugar de cada ponto na mecha (atributo 4). Só sobe quando o cabelo muda, não a cada pose. */
     private fun hair(m: Mesh3) { val g = m.strand; if (g == null) { glDisableVertexAttribArray(4); return }; if (sbo == 0) { val i = IntArray(1); glGenBuffers(1, i, 0); sbo = i[0] }; glBindBuffer(GL_ARRAY_BUFFER, sbo); if (strand !== g) { val b = ByteBuffer.allocateDirect(g.size).order(ByteOrder.nativeOrder()); b.put(g); b.position(0); glBufferData(GL_ARRAY_BUFFER, g.size, b, GL_STATIC_DRAW); strand = g }; glEnableVertexAttribArray(4); glVertexAttribPointer(4, 4, GL_UNSIGNED_BYTE, true, 4, 0) }
+    /** O sentido das fibras em cada ponto (atributos 5 e 6). Só sobe quando troca o modelo. */
+    private fun fibers(m: Mesh3) { val g = m.fib; if (g == null) { glDisableVertexAttribArray(5); glDisableVertexAttribArray(6); return }; if (fbo == 0) { val i = IntArray(1); glGenBuffers(1, i, 0); fbo = i[0] }; glBindBuffer(GL_ARRAY_BUFFER, fbo); if (fib !== g) { val b = ByteBuffer.allocateDirect(g.size).order(ByteOrder.nativeOrder()); b.put(g); b.position(0); glBufferData(GL_ARRAY_BUFFER, g.size, b, GL_STATIC_DRAW); fib = g }; glEnableVertexAttribArray(5); glVertexAttribPointer(5, 2, GL_SHORT, false, 8, 0); glEnableVertexAttribArray(6); glVertexAttribPointer(6, 4, GL_UNSIGNED_BYTE, true, 8, 4) }
     private fun shadow(want: Int) { if (size == want) return; size = want; if (stex != 0) { glDeleteTextures(1, intArrayOf(stex), 0); glDeleteFramebuffers(1, intArrayOf(sfbo), 0) }; val i = IntArray(1); glGenTextures(1, i, 0); stex = i[0]; glBindTexture(GL_TEXTURE_2D, stex); glTexStorage2D(GL_TEXTURE_2D, 1, GL_DEPTH_COMPONENT24, want, want)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL)
         glGenFramebuffers(1, i, 0); sfbo = i[0]; glBindFramebuffer(GL_FRAMEBUFFER, sfbo); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, stex, 0); glDrawBuffers(1, intArrayOf(GL_NONE), 0); glReadBuffer(GL_NONE) }
@@ -87,7 +98,7 @@ void main(){ vec3 A=vc; vec3 N=normalize(vn); vec3 V=normalize(-vp); float v=dot
         if (go) { if (on !== m) upload(m!!); shadow(if (s!!.fine || level == 0) 2048 else 1024); glBindVertexArray(vao); glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDisable(GL_CULL_FACE); glDisable(GL_BLEND)
             glBindFramebuffer(GL_FRAMEBUFFER, sfbo); glViewport(0, 0, size, size); glClear(GL_DEPTH_BUFFER_BIT); glUseProgram(dark); mat(dark, "uV", s.view.v); mat(dark, "uS", s.map); glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(1.5f, 3f); glDrawElements(GL_TRIANGLES, n, GL_UNSIGNED_INT, 0); glDisable(GL_POLYGON_OFFSET_FILL) }
         glBindFramebuffer(GL_FRAMEBUFFER, fbo); glViewport(0, 0, w, h); glClearColor((back shr 16 and 255) / 255f, (back shr 8 and 255) / 255f, (back and 255) / 255f, 1f); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT); if (!go) return; s!!
-        val from = m!!.hairAt.coerceIn(0, n); if (from > 0) { pass(paint, m, s); glDrawElements(GL_TRIANGLES, from, GL_UNSIGNED_INT, 0) }
+        val from = m!!.hairAt.coerceIn(0, n); if (from > 0) { val p = if (m.fib != null) meat else paint; pass(p, m, s); if (p == meat) { val f = s.flesh; glUniform4f(glGetUniformLocation(p, "uF"), f[0], f[1], f[2], f[3]) }; glDrawElements(GL_TRIANGLES, from, GL_UNSIGNED_INT, 0) }
         // as pontas dos fios somem aos poucos: com bordas suavizadas, a placa mistura as amostras em vez de serrilhar
         if (from < n) { pass(wig, m, s); val q = IntArray(1); glGetIntegerv(GL_SAMPLES, q, 0); glUniform3f(glGetUniformLocation(wig, "uR"), s.real, if (s.calm) 1f else 0f, if (q[0] > 1) .1f else .5f); val e = m.crown?.let { M4.at(s.view.v, it[0], it[1], it[2]) } ?: FloatArray(3); glUniform3f(glGetUniformLocation(wig, "uQ"), e[0], e[1], e[2]); glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE); glColorMask(true, true, true, false); glDrawElements(GL_TRIANGLES, n - from, GL_UNSIGNED_INT, from * 4); glColorMask(true, true, true, true); glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE) }; glBindVertexArray(0) }
     /** Liga um dos programas de pintura e entrega a luz, a câmera e o mapa de sombra. */
@@ -112,7 +123,7 @@ void main(){ vec3 A=vc; vec3 N=normalize(vn); vec3 V=normalize(-vp); float v=dot
 
 /** A área do modelo. Um dedo, caneta ou mouse gira (ou desloca, conforme o botão); dois dedos deslocam e aproximam; a roda do mouse aproxima; botão direito ou do meio desloca. */
 class View3(x: Context, private val s: Scene3, fail: (String) -> Unit) : GLSurfaceView(x) {
-    val stage = Stage3 { m -> post { fail(m) } }; var pan = false; private var lx = 0f; private var ly = 0f; private var ld = 0f; private val still = Runnable { send(true) }; private val asp get() = width / max(1, height).toFloat()
+    val stage = Stage3 { m -> post { fail(m) } }; /** Toque curto, sem arrastar: x e y de 0 a 1. */ var tap: ((Float, Float) -> Unit)? = null; private var tx = 0f; private var ty = 0f; private var tapping = false; var pan = false; private var lx = 0f; private var ly = 0f; private var ld = 0f; private val still = Runnable { send(true); rested?.invoke() }; /** Chamado quando tudo para de se mexer. */ var rested: (() -> Unit)? = null; private val asp get() = width / max(1, height).toFloat()
     init { contentDescription = "Modelo 3D na tela"; isFocusable = true; isClickable = true; setEGLContextClientVersion(3); setEGLConfigChooser(Stage3.Pick()); preserveEGLContextOnPause = true; stage.back = Th.p.mat; setRenderer(stage); renderMode = RENDERMODE_WHEN_DIRTY }
     /** keep: o corpo só mudou de pose; a câmera fica onde está. */
     fun show(m: Mesh3, center: Boolean, keep: Boolean = false) { if (keep && !center) stage.mesh?.let { m.fit(it) }; stage.mesh = m; if (center) s.cam.center(m) else for (i in 0 until 3) s.cam.at[i] = s.cam.at[i].coerceIn(m.fitLo[i], m.fitHi[i]); if (keep && !center) moved() else send(true) }
@@ -128,12 +139,12 @@ class View3(x: Context, private val s: Scene3, fail: (String) -> Unit) : GLSurfa
     private fun anchor(e: MotionEvent, skip: Int = -1) { var n = 0; lx = 0f; ly = 0f; var a = -1; ld = 0f; for (i in 0 until e.pointerCount) if (i != skip) { lx += e.getX(i); ly += e.getY(i); n++; if (a < 0) a = i else if (n == 2) ld = hypot(e.getX(i) - e.getX(a), e.getY(i) - e.getY(a)) }; lx /= max(1, n); ly /= max(1, n) }
     override fun performClick(): Boolean { super.performClick(); return true }
     override fun onTouchEvent(e: MotionEvent): Boolean { when (e.actionMasked) {
-        MotionEvent.ACTION_DOWN -> { anchor(e); parent.requestDisallowInterceptTouchEvent(true) }
-        MotionEvent.ACTION_POINTER_DOWN -> anchor(e)
+        MotionEvent.ACTION_DOWN -> { anchor(e); tx = e.x; ty = e.y; tapping = true; parent.requestDisallowInterceptTouchEvent(true) }
+        MotionEvent.ACTION_POINTER_DOWN -> { tapping = false; anchor(e) }
         MotionEvent.ACTION_POINTER_UP -> anchor(e, e.actionIndex)
-        MotionEvent.ACTION_MOVE -> { val px = lx; val py = ly; val pd = ld; anchor(e); val dx = lx - px; val dy = ly - py; val m = stage.mesh ?: return true; val side = e.buttonState and (MotionEvent.BUTTON_SECONDARY or MotionEvent.BUTTON_TERTIARY or MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_STYLUS_SECONDARY) != 0
+        MotionEvent.ACTION_MOVE -> { if (tapping) { if (hypot(e.x - tx, e.y - ty) < dp(7)) return true; tapping = false }; val px = lx; val py = ly; val pd = ld; anchor(e); val dx = lx - px; val dy = ly - py; val m = stage.mesh ?: return true; val side = e.buttonState and (MotionEvent.BUTTON_SECONDARY or MotionEvent.BUTTON_TERTIARY or MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_STYLUS_SECONDARY) != 0
             if (e.pointerCount > 1 || pan || side) { s.cam.pan(dx / height, dy / height, m, asp); if (pd > dp(20) && ld > 0) s.cam.scaleAt(ld / pd, (lx - width / 2f) / height, (ly - height / 2f) / height, m, asp) } else { val k = 200f / min(width, height); s.cam.turn(dx * k, dy * k) }; moved() }
-        MotionEvent.ACTION_UP -> performClick() }
+        MotionEvent.ACTION_UP -> { if (tapping && e.eventTime - e.downTime < 500) tap?.invoke(e.x / max(1, width), e.y / max(1, height)); tapping = false; performClick() } }
         return true }
     override fun onGenericMotionEvent(e: MotionEvent): Boolean { if (e.actionMasked != MotionEvent.ACTION_SCROLL) return super.onGenericMotionEvent(e); val m = stage.mesh ?: return true; s.cam.scaleAt(1.12f.pow(e.getAxisValue(MotionEvent.AXIS_VSCROLL)), (e.x - width / 2f) / height, (e.y - height / 2f) / height, m, asp); moved(); return true }
     override fun onKeyDown(k: Int, e: KeyEvent): Boolean { when (k) { KeyEvent.KEYCODE_DPAD_LEFT -> s.cam.turn(-5f, 0f); KeyEvent.KEYCODE_DPAD_RIGHT -> s.cam.turn(5f, 0f); KeyEvent.KEYCODE_DPAD_UP -> s.cam.turn(0f, -5f); KeyEvent.KEYCODE_DPAD_DOWN -> s.cam.turn(0f, 5f); KeyEvent.KEYCODE_PLUS, KeyEvent.KEYCODE_EQUALS -> s.cam.scale(1.15f); KeyEvent.KEYCODE_MINUS -> s.cam.scale(1 / 1.15f); else -> return super.onKeyDown(k, e) }; moved(); return true }

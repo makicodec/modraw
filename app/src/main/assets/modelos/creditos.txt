@@ -17,5 +17,5 @@ Cabelos
 opengameart.org/content/overscore-proxy-modular-low-poly-female-character-creation-set
 
 O que foi mudado no Modraw
-Os modelos foram reduzidos, cortados e convertidos para o formato do app. As proporções dos corpos foram refeitas com as médias do ANSUR II (medidas públicas de 6068 pessoas), e o relevo dos músculos na pele foi esculpido para o Modraw. Os músculos do corpo que se mexe foram ajustados ao esqueleto do MakeHuman. Os arquivos de músculos do Modraw seguem a mesma licença, CC BY-SA 4.0.
+Os modelos foram reduzidos, cortados e convertidos para o formato do app. As proporções dos corpos foram refeitas com as médias do ANSUR II (medidas públicas de 6068 pessoas), e o relevo dos músculos na pele foi esculpido para o Modraw. Os músculos foram refeitos: o Écorché diz onde fica cada um, e o volume, os sulcos, os tendões e as fibras foram esculpidos para o Modraw. Os arquivos de músculos do Modraw seguem a mesma licença, CC BY-SA 4.0.
 creativecommons.org/licenses/by-sa/4.0

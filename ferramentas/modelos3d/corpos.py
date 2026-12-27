@@ -1,4 +1,4 @@
-"""Gera corpo.mc (corpos adultos do MakeHuman, CC0) e corpo-musculos.mc (Écorché, CC BY-SA 4.0, preso ao mesmo esqueleto).
+"""Gera corpo.mc (corpos adultos do MakeHuman, CC0) e prepara o Écorché (CC BY-SA 4.0) na mesma postura para os músculos, que são feitos em musculos/.
 Uso: corpos.py pasta-makehuman ecorche.glb saida previa.png"""
 import sys,os,struct,zlib; sys.path[:0]=[os.path.dirname(os.path.abspath(__file__)),os.path.dirname(os.path.abspath(__file__))+'/lib']
 import numpy as np, fast_simplification as fs, glb
@@ -169,29 +169,8 @@ brk=sum(np.array([w for w in np.bincount([int(i) for i,_ in m.w['breast.'+s]],[x
 dom=wt[:13380].argmax(1); far=np.array([any(k in BONES[i] for k in('upperarm02','lowerarm','wrist','finger')) for i in range(nbn)]); isarm=np.array([far[i] or 'upperarm' in BONES[i] or 'shoulder' in BONES[i] for i in range(nbn)]); armv=np.nonzero(isarm[dom])[0]; body=np.nonzero(~far[dom])[0]; upper=np.nonzero(~np.array([any(k in b for k in('lowerarm','wrist','finger','leg','foot','toes')) for b in BONES])[dom])[0]; core=np.nonzero(~isarm[dom]&~np.array(['leg' in BONES[i] for i in range(nbn)])[dom])[0]
 def smooth(v,name=''):
     x=(v.min(0)+v.max(0))/2; pick=core if any(k in name.lower() for k in('rib','costal','sacrum','lumbar','lumborum','abdom','oblique','spin','vertebra','disk','sternum','manubrium')) and not any(k in name.lower() for k in('deltoid','hallucis','pollicis')) else upper if any(k in name.lower() for k in('deltoid','coracobrachialis')) else body if isshoulder(name) else armv if abs(x[0])>.165 and .7<x[1]<1.45 else body; I,D=knn(v,there[pick],12); I=pick[I]; h=np.maximum(D.min(1,keepdims=True)*.6,.012); g=np.exp(-(D-D.min(1,keepdims=True))**2/(2*h*h)); g/=g.sum(1,keepdims=True); return (wt[:13380][I]*g[:,:,None]).sum(1)
-for p in ps:
-    used,inv=np.unique(p['t'],return_inverse=True); v=p['v'][used]; c=p['c'][used]; t=inv.reshape(-1,3); keep=36
-    if len(t)*r>keep: a,f=dec(v,t,max(keep,len(t)*r)); c=near(a,v,c)
-    else: a,f=v,t
-    k=rigid(p)
-    # g leva o ponto para a nova postura; w é o que ele segue depois. Os ossos do tronco vão junto com o músculo em volta, mas depois ficam rígidos
-    g=None
-    if k is None:
-        w=smooth(a,p['name']); e=np.unique(np.sort(np.vstack([f[:,[0,1]],f[:,[1,2]],f[:,[0,2]]]),1),axis=0); c0=np.zeros(len(a)); np.add.at(c0,e.reshape(-1),1)
-        for _ in range(14): z=np.zeros_like(w); np.add.at(z,e[:,0],w[e[:,1]]); np.add.at(z,e[:,1],w[e[:,0]]); w=np.where(c0[:,None]>0,.5*w+.5*z/np.maximum(c0,1)[:,None],w)
-    elif k>=0: w=np.zeros((len(a),nbn)); w[:,k]=1; g=smooth(a,p['name']) if BONES[k]=='root' or 'shoulder' in BONES[k] or 'clavicle' in BONES[k] else None
-    else: w=np.repeat(smooth((v.min(0)+v.max(0))[None]/2,p['name']),len(a),0); g=smooth(a,p['name'])
-    NM.append((p['name'],p['layer'],n,len(a),len(f)));V.append(a);TT.append(f+n);CC.append(c);WW.append(w);GG.append(w if g is None else g);n+=len(a)
-V=np.vstack(V);TT=np.vstack(TT);CC=np.vstack(CC);WW=np.vstack(WW); M4=np.einsum('vb,bij->vij',np.vstack(GG),T); V2=np.einsum('vij,vj->vi',M4,np.c_[V,np.ones(len(V))])[:,:3]
-el=lambda v:np.linalg.norm(v[TT[:,[0,1,2]]]-v[TT[:,[1,2,0]]],axis=2); st=(el(V2)/np.maximum(el(V),1e-4)).max(1); fo=np.repeat(np.arange(len(NM)),[x[4] for x in NM]); lon=el(V2).max(1)
-print('mais esticados',[(NM[i][0],round(float(st[fo==i].max()),1),int((st[fo==i]>2.6).sum()),np.round(V[NM[i][2]:NM[i][2]+NM[i][3]].mean(0),2).tolist()) for i in np.argsort([-((st[fo==i]>2.6)&(lon[fo==i]>.012)).sum() for i in range(len(NM))])[:22]])
-if os.environ.get('GUARDA'): np.savez(os.environ['GUARDA'],V2=V2,TT=TT,canon=canon,Q=Q,wt=wt,nv=nv,fo=fo,nomes=np.array([x[0] for x in NM]),camada=np.array([x[1] for x in NM]),breast=brk,Bs=Bs)
-# ordena os pontos pela ordem de uso, para comprimir melhor
-_,first=np.unique(TT.reshape(-1),return_index=True); o=TT.reshape(-1)[np.sort(first)]; mp=np.full(len(V2),-1); mp[o]=np.arange(len(o)); V2=V2[o];TT=mp[TT];CC=CC[o];WW=WW[o]
-# cada ponto do músculo acompanha 4 pontos da pele quando o tipo de corpo muda; o peito fica de fora, para a gordura dele não inchar o músculo
-I,D=knn(V2,sk[good],4); g=1/(D+.01)**2; g/=g.sum(1,keepdims=True); gq=np.floor(g*255+1e-6).astype(int); j=gq.argmax(1); gq[np.arange(len(gq)),j]+=255-gq.sum(1); I=good[I]
-wi,ww=four(WW); srgb=np.where(CC<=.0031308,CC*12.92,1.055*np.maximum(CC,1e-9)**(1/2.4)-.055); u=(srgb*255).round().clip(0,255).astype(int)
-save('corpo-musculos.mc',b'MM02'+struct.pack('<2i',len(V2),len(TT))+pts(V2)+b''.join((np.diff(u[:,i],prepend=0)%256).astype(np.uint8).tobytes() for i in range(3))+raw(wi)+raw(ww)+diff(I)+raw(gq)+diff(TT)); print(len(V2),'pontos',len(TT),'triângulos')
-Zz=lambda v:np.stack([v[:,0],-v[:,2],v[:,1]],1); col=((CC[TT].mean(1))**(1/2.2)*255*1.25).clip(0,255)
-for y in(20,160): pics+=[draw(Zz(canon[:nv]),tri,y,size=700),draw(Zz(V2),TT,y,size=700,col=col),draw(Zz(canon[:nv]),pt,y,size=700,flat=True)]
-pics.append(draw(Zz(there),tri[(tri<13380).all(1)],20,size=700)); pics.append(draw(Zz(V),np.vstack([mp.argsort()[:0].reshape(0,3).astype(int)]+[TT*0+o[TT]]),20,size=700,col=col)); sheet(pics,sys.argv[4],3)
+# o que musculos/ precisa para esculpir os músculos por cima deste corpo
+import pickle; go=os.path.join(os.path.dirname(os.path.abspath(__file__)),'musculos','out'); os.makedirs(go,exist_ok=True); pickle.dump(dict(canon=canon,Q=Q,tri=tri,wt=wt,nv=nv,BONES=BONES,T=T,there=there,brk=brk,EJ=EJ,re_=re_,MJ=MJ,al=al,vis=[p['name'] for p in ps],Bs=Bs,JX=JX),open(os.path.join(go,'estado.pkl'),'wb'))
+Zz=lambda v:np.stack([v[:,0],-v[:,2],v[:,1]],1)
+for y in(20,160): pics+=[draw(Zz(canon[:nv]),tri,y,size=700),draw(Zz(canon[:nv]),pt,y,size=700,flat=True)]
+sheet(pics,sys.argv[4],2)

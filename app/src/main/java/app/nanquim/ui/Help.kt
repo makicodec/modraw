@@ -127,7 +127,7 @@ Mão|Mostra a mão direita com o punho.|Toque uma vez.
 Corpo|O corpo inteiro, que se mexe pelos pontos.|Escolha o tipo de corpo e depois a pose.
 Superfície|O modelo com a pele lisa.|Bom para estudar luz e volume.
 Planos|O modelo dividido em faces simples.|Bom para entender onde a luz muda.
-Músculos|O modelo com músculos, tendões e ossos.|Bom para estudar anatomia. No Corpo eles acompanham a pose e o tipo de corpo.
+Músculos|O modelo sem a pele, com cada músculo, tendão e osso no lugar.|Toque num músculo para ler o nome, o que ele faz e como desenhar. No Corpo eles acompanham a pose, e alguns incham quando trabalham.
 Cabelo|Penteados para o corpo 3D, em 8 tipos.|Escolha o tipo e toque na miniatura.
 Realismo do cabelo|Leva o cabelo do anime ao real: muda o tamanho das mechas, os fios soltos e o brilho.|Arraste a barra: 0 é anime, 100 é real. Vale para todos os penteados, para Virar desenho e para o .stl.
 Cores prontas do cabelo|Doze cores, das naturais às fantasia.|Toque numa cor.
@@ -145,7 +145,13 @@ Peso|Do muito magro ao gordo.|50% é o peso médio.
 Idade|Muda a postura e a forma conforme a idade.|De 25 a 90 anos.
 Altura do corpo|A altura da pessoa.|As proporções mudam junto, como nas pessoas de verdade.
 Definição muscular|Quanto os músculos aparecem por baixo da pele.|0 é a pele lisa, 50 um corpo em forma e 100 um atleta. Em corpos com mais gordura o efeito é menor, como na vida real.
-Detalhe muscular|Quantos músculos aparecem separados.|0 junta tudo em massas grandes, bom para começar. 100 mostra cada músculo.
+Detalhe muscular|Quantos músculos aparecem separados.|0 junta tudo em massas grandes, bom para começar. 100 mostra cada músculo, com fibras e tendões.
+Natural|Pinta os músculos de vermelho e os tendões de claro, como num atlas.|Bom para ver volume, luz e sentido das fibras.
+Uma cor por músculo|Cada músculo ganha uma cor, e os vizinhos nunca têm a mesma.|Bom para ver onde um termina e o outro começa.
+Nomes dos músculos|Escreve na tela o nome dos músculos que aparecem na vista.|Ligue e gire o modelo. Toque num nome para abrir o cartão. De perto aparecem mais nomes. Eles não saem na imagem de referência.
+Linhas de contorno|Risca linhas que dão a volta em cada músculo.|Mostram como a forma vira. Tente copiar essas linhas no papel.
+Achar um músculo|Lista de todos os músculos pelo nome.|Escolha um e o modelo vira para mostrar.
+Fechar o cartão do músculo|Fecha o cartão e tira o destaque.|Tocar de novo no músculo também fecha.
 Salvar em .stl…|Grava o modelo num arquivo para impressora 3D ou outro programa 3D.|O arquivo leva o corpo e a pose que estão na tela.
 Altura da peça|O tamanho que a peça terá na impressora.|Arraste para escolher, em centímetros.
 Escolher onde salvar|Abre as pastas do aparelho para guardar o arquivo.|Escolha a pasta e confirme.

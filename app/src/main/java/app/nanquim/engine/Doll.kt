@@ -11,7 +11,7 @@ class Doll(val kit: BodyKit, private val open: () -> MuscleKit) {
     class Frame(val mesh: Mesh3, val fk: Fk, val stance: Stance, /** Só o corpo, sem cabelo. */ val plain: Mesh3 = mesh)
     /** O que se faz com a pele já posada: a folha dos riscos e o cabelo entram aqui. */ var dress: (Mesh3, Rest, Fk) -> Mesh3 = { m, _, _ -> m }
     private var fig: Figure? = null; private var red = false; private lateinit var rest: Rest; private val low = FloatArray(kit.nv * 3)
-    private val mus by lazy { open() }; private var base: Relief.Out? = null; private var soft: Relief? = null; private var level = -1f; private var hills: FloatArray? = null; private var toneFor: Rest? = null; private var tone = -1f; private var shape: FloatArray? = null
+    val mus by lazy { open() }; private var level = -1f; private var form: MuscleKit.Form? = null; private var hills: FloatArray? = null; private var toneFor: Rest? = null; private var tone = -1f; private var shape: FloatArray? = null; /** Como os músculos são pintados. */ var look = Coat.NATURAL
     /** O corpo parado. Os músculos usam menos gordura e menos idade, por isso têm um corpo próprio. */
     fun rest(f: Figure, muscles: Boolean): Rest { if (fig != f || red != muscles) { rest = kit.rest(if (muscles) mus.figure(f) else f); fig = f; red = muscles; shape = null }; return rest }
     /** detail: na pele, a definição muscular; nos músculos à mostra, quantos aparecem separados. */
@@ -19,11 +19,10 @@ class Doll(val kit: BodyKit, private val open: () -> MuscleKit) {
         val m = when (skin) {
             Skin.SUPERFICIE -> { k.skin(r.v, kit.bi, kit.bw, low); val v = FloatArray(kit.mesh.size * 3); kit.mesh.run(low, v); if (toneFor !== r || tone != detail) { hills = kit.define(f, detail); toneFor = r; tone = detail }; hills?.let { kit.raise(low, v, it) }; val b = Mesh3.build(v, null, kit.mesh.idx, false); plain = b; dress(b, r, k) }
             Skin.PLANOS -> { k.skin(r.v, kit.bi, kit.bw, low); Mesh3.build(low.copyOf(), null, kit.planes, true) }
-            Skin.MUSCULOS -> muscles(r, k, detail) }
+            Skin.MUSCULOS -> muscles(f, r, k, p, detail) }
         return Frame(m, k, p, plain ?: m) }
-    private fun muscles(r: Rest, k: Fk, t: Float): Mesh3 { val u = mus; if (level != t) { base = if (t >= .995f) null else (soft ?: Relief(u.pos, Mesh3.build(u.pos, u.col, u.idx, false).nor, u.col, u.idx, .026f).also { soft = it }).at(t); level = t; shape = null }
-        val b = base; val v = shape ?: u.shape(kit, r, b?.pos ?: u.pos).also { shape = it }; val o = FloatArray(v.size); if (b == null) { k.skin(v, u.bi, u.bw, o); return Mesh3.build(o, u.col, u.idx, false) }
-        val n = FloatArray(v.size); k.skin(v, u.bi, u.bw, o, b.nor, n); return if (b.sharp <= 0f) Mesh3(o, n, b.col, u.idx) else Mesh3.build(o, b.col, u.idx, false).also { b.mix(it.nor, n) } }
+    private fun muscles(f: Figure, r: Rest, k: Fk, p: Stance, t: Float): Mesh3 { val u = mus; if (shape == null) { shape = u.shape(kit, r); form = null }; if (level != t) form = null; level = t
+        val g = form ?: u.form(t, shape!!, 1 + .22f * f.muscle).also { form = it }; return u.pose(k, g, p, look, t) }
 }
 
 /** Arquivo .stl (formato binário): o modelo como está na tela, em milímetros, com o z para cima e apoiado na mesa. */

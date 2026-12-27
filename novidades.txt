@@ -1,8 +1,7 @@
-Desenhos novos com muito mais pontos: o traço feito de longe continua nítido quando você aproxima
-Escolha de qualidade ao criar o desenho: Normal, Alta ou Máxima
-Desenhos antigos também podem subir de qualidade, em Tela, Qualidade do desenho
-Zoom com dois dedos corrigido: não volta mais sozinho, nem falha logo depois de usar a caneta
-Pinça rápida não desfaz mais o último traço
-O retoque que alisava as bordas na tela saiu: agora você vê os pontos reais do desenho
-Salvar ficou mais rápido
-Nova opção para exportar um PNG menor, para mensagens e internet
+Músculos do modelo 3D refeitos no corpo, na cabeça e na mão: volume, sulcos, fibras e tendões de cada músculo
+Toque num músculo para ler o nome, o que ele faz e uma dica para desenhar
+Nomes dos músculos escritos na tela, com linha até cada um
+Uma cor por músculo, para ver onde um termina e o outro começa
+Linhas de contorno que mostram como a forma vira
+Achar um músculo: escolha pelo nome e o modelo gira para mostrar
+Bíceps e outros músculos incham quando trabalham na pose

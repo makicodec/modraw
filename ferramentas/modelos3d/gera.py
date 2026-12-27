@@ -49,24 +49,12 @@ def visible(ps,px=700,eps=.0045):
         k=see[a:a+len(p['t'])]
         if k.any(): o.append(dict(p,t=p['t'][k]))
     return o
-def muscle(name,ps,target,o,R=None,keep=60):
-    ps=visible(ps); tot=sum(len(p['t']) for p in ps); print(' visíveis',len(ps),tot); V=[];T=[];C=[];n=0; r=min(1,target/tot)
-    for p in ps:
-        used,inv=np.unique(p['t'],return_inverse=True); v=p['v'][used]; c=p['c'][used]; t=inv.reshape(-1,3); a,f=(v,t) if len(t)*r<keep/2 or r==1 else dec(v,t,max(keep,len(t)*r)); c=near(a,v,c) if a is not v else c; V.append(a);T.append(f+n);C.append(c);n+=len(a)
-    V=np.vstack(V)
-    if R is not None: V=(V-o)@R.T; o=0
-    put(name,V,np.vstack(T),o,np.vstack(C))
 E='GEO-head_sculpting_realistic'
 # cabeça: medidas reais, com a origem no meio do rosto
 v,t=surf(['OB'+E,'OB'+E+'.sclera.L','OB'+E+'.sclera.R'],[2,1,1]); top=v[:,1].max(); cx=v[np.abs(v[:,1]-top)<.02][:,0].mean(); zc=v[v[:,1]>top-.2][:,2]; o=np.array([cx,top-.15,(zc.min()+zc.max())/2]); put('cabeca',*dec(v,t,72000),o)
 v,t=surf(['OBHead - Planar'],[4]); v,t=dec(v,t,30000); o=np.array([(v[:,0].min()+v[:,0].max())/2,v[:,1].max()-.112,(v[:,2].min()+v[:,2].max())/2]); put('cabeca-planos',v,t,o,flat=True)
-hd=[p for p in P if 'nterior' not in p['name'] or p['layer']!='skeleton']; f=lambda v:(v[:,1]>1.372+.03*np.abs(v[:,0])/.15)&(np.abs(v[:,0])<.165)
-def g(v): v=v.copy(); v[:,0]=v[:,0].clip(-.165,.165); v[:,1]=np.maximum(v[:,1],1.372+.03*np.abs(v[:,0])/.15); return v
-ps=[q for q in(clip(p,f,g) for p in hd) if q]; o=np.array([0,1.7144-.15,.015]); muscle('cabeca-musculos',ps,80000,o)
 # mão direita, dorso para a frente
 v,t=surf(['OBHand  - Realistic'],[2]); o=(v.min(0)+v.max(0))/2; put('mao',v,t,o); put('mao-planos',*dec(v,t,900),o,flat=True); H=np.ptp(v,0)[1]
-f=lambda v:(v[:,0]<-.17)&(v[:,1]<.99); g=lambda v:np.stack([np.minimum(v[:,0],-.17),np.minimum(v[:,1],.99),v[:,2]],1); ps=[q for q in(clip(p,f,g) for p in P) if q]; A=np.vstack([p['v'][np.unique(p['t'])] for p in ps]); hi=A[A[:,1]>.96].mean(0); tip=np.vstack([p['v'] for p in ps if p['name'].startswith('Distal phalanx of right middle')]).mean(0); d=hi-tip; d/=np.linalg.norm(d); x=np.cross([0,0,-1.],-d); x/=np.linalg.norm(x); x=np.cross(d,[0,0,-1.]); x/=np.linalg.norm(x); z=np.cross(x,d); R=np.stack([x,d,z]); W=(A-tip)@R.T; m=(W.min(0)+W.max(0))/2; muscle('mao-musculos',ps,45000,tip+m@R,R)
 # corpo
 E='OBGEO-body_male_realistic'; v,t=surf([E,E+'.eye.L',E+'.eye.R'],[1,0+1,1]); o=(v.min(0)+v.max(0))/2; o[2]=v[v[:,1]<v[:,1].max()-.3][:,2].mean(); put('corpo',v,t,o); a,f=dec(v[:0+len(v)],t,1700); put('corpo-planos',a,f,o,flat=True)
-o=np.array([0,.858,0.]); muscle('corpo-musculos',P,100000,o,keep=30)
 sheet(pics,sys.argv[4],3)

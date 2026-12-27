@@ -78,33 +78,3 @@ enum class Ready3(val label: String) { EM_PE("Em pé"), RELAXADO("Apoio numa per
     companion object { /** Encosta no chão o ponto mais baixo do corpo. */
         fun land(kit: BodyKit, r: Rest, p: Stance, up: Float = 0f) { val o = FloatArray(r.v.size); r.fk(p).skin(r.v, kit.bi, kit.bw, o); var m = Float.MAX_VALUE; var i = 1; while (i < o.size) { if (o[i] < m) m = o[i]; i += 3 }; p[Stance.PY] = p[Stance.PY] + r.floor - m + up } }
 }
-
-/** Os músculos presos ao mesmo esqueleto. Cada ponto acompanha 4 pontos da pele quando o tipo de corpo muda. */
-class MuscleKit(s: InputStream) {
-    val pos: FloatArray; val col: ByteArray; val bi: ByteArray; val bw: ByteArray; val idx: IntArray; private val to: IntArray; private val tw: ByteArray; private var base: Rest? = null
-    init { val f = Packed(s, "MM02"); val nv = f.int(); val nt = f.int(); require(nv in 100..500_000 && nt in 100..1_000_000) { "modelo 3D inválido" }; pos = f.points(nv); col = ByteArray(nv * 4); for (c in 0 until 3) { var v = 0; for (i in 0 until nv) { v += f.b[f.p++]; col[i * 4 + c] = v.toByte() } }; bi = f.bytes(nv, 4); bw = f.bytes(nv, 4); to = f.cols(nv, 4, 200_000); tw = f.bytes(nv, 4); idx = f.cols(nt, 3, nv) }
-    /** O peso e a idade mudam a gordura e a pele, não o músculo: aqui entram só em parte. */
-    fun figure(f: Figure) = f.copy(weight = if (f.weight > 0) f.weight * .3f else f.weight * .6f, age = 25 + (f.age - 25) * .3f)
-    /** from: os pontos no corpo de origem (inteiros ou já simplificados). */
-    fun shape(kit: BodyKit, r: Rest, from: FloatArray = pos): FloatArray { val b = base ?: kit.rest(Figure(0f, 25f, 0f, 0f), true).also { base = it }; val o = from.copyOf(); for (i in 0 until pos.size / 3) for (k in 0 until 4) { val w = (tw[i * 4 + k].toInt() and 255) / 255f; val t = to[i * 4 + k] * 3; for (c in 0 until 3) o[i * 3 + c] += (r.v[t + c] - b.v[t + c]) * w }; return o }
-}
-
-/** Nível de detalhe dos músculos: junta o que está perto numa superfície só, em duas medidas. 0 = só as massas grandes, 1 = o modelo inteiro. */
-class Relief(private val pos: FloatArray, private val nor: FloatArray, private val col: ByteArray, idx: IntArray, wide: Float) {
-    private class Level(val p: FloatArray, val n: FloatArray, val c: ByteArray)
-    private val area = FloatArray(pos.size / 3).also { a -> var t = 0; while (t < idx.size) { val i = idx[t] * 3; val j = idx[t + 1] * 3; val k = idx[t + 2] * 3; val ux = pos[j] - pos[i]; val uy = pos[j + 1] - pos[i + 1]; val uz = pos[j + 2] - pos[i + 2]; val vx = pos[k] - pos[i]; val vy = pos[k + 1] - pos[i + 1]; val vz = pos[k + 2] - pos[i + 2]; val x = uy * vz - uz * vy; val y = uz * vx - ux * vz; val z = ux * vy - uy * vx; val s = sqrt(x * x + y * y + z * z) * 1e4f; a[idx[t]] += s; a[idx[t + 1]] += s; a[idx[t + 2]] += s; t += 3 } }
-    private val big = level(wide); private val mid = level(wide * .42f)
-    class Out(val pos: FloatArray, val nor: FloatArray, val col: ByteArray, val sharp: Float) { /** Mistura a luz das faces de verdade (real) com a alisada. */ fun mix(real: FloatArray, smooth: FloatArray) { for (i in real.indices) real[i] = real[i] * sharp + smooth[i] * (1 - sharp) } }
-    /** sharp: quanto da luz vem das faces de verdade; o resto vem das direções alisadas. */
-    fun at(t: Float): Out { val x = t.coerceIn(0f, 1f) * 2; val a = if (x < 1) big else mid; val k = if (x < 1) x else x - 1; val bp = if (x < 1) mid.p else pos; val bc = if (x < 1) mid.c else col; val bn = if (x < 1) mid.n else a.n
-        return Out(FloatArray(pos.size) { a.p[it] + (bp[it] - a.p[it]) * k }, FloatArray(pos.size) { a.n[it] + (bn[it] - a.n[it]) * k }, ByteArray(col.size) { val u = a.c[it].toInt() and 255; val v = bc[it].toInt() and 255; (u + (v - u) * k).roundToInt().toByte() }, if (x < 1) 0f else k) }
-    private fun level(r: Float): Level { val n = pos.size / 3; var cap = 1; while (cap < n * 2) cap *= 2; val key = IntArray(cap) { -1 }; val sum = FloatArray(cap * 10)
-        fun slot(k: Int): Int { var h = (k * -1640531527 ushr 8) and (cap - 1); while (key[h] != k) { if (key[h] == -1) { key[h] = k; return h }; h = (h + 1) and (cap - 1) }; return h }
-        val at = IntArray(n * 8); val wt = FloatArray(n * 8)
-        // cada ponto entra nas 8 casas em volta, com o peso da área dele. As paredes de um vão se anulam e sobra a direção da massa
-        for (i in 0 until n) { val gx = pos[i * 3] / r + 400; val gy = pos[i * 3 + 1] / r + 400; val gz = pos[i * 3 + 2] / r + 400; val ix = gx.toInt(); val iy = gy.toInt(); val iz = gz.toInt(); val fx = gx - ix; val fy = gy - iy; val fz = gz - iz
-            for (c in 0 until 8) { val h = slot(((ix + (c and 1)) * 1000 + iy + (c shr 1 and 1)) * 1000 + iz + (c shr 2)); val w = (if (c and 1 == 0) 1 - fx else fx) * (if (c and 2 == 0) 1 - fy else fy) * (if (c and 4 == 0) 1 - fz else fz); at[i * 8 + c] = h * 10; wt[i * 8 + c] = w; val a = w * area[i]; val o = h * 10; sum[o] += a; for (d in 0 until 3) { sum[o + 1 + d] += pos[i * 3 + d] * a; sum[o + 4 + d] += nor[i * 3 + d] * a; sum[o + 7 + d] += (col[i * 4 + d].toInt() and 255) * a } } }
-        val op = FloatArray(n * 3); val on = FloatArray(n * 3); val oc = ByteArray(n * 4); val a = FloatArray(10); for (i in 0 until n) { a.fill(0f); for (c in 0 until 8) { val o = at[i * 8 + c]; val w = wt[i * 8 + c]; for (d in 0 until 10) a[d] += sum[o + d] * w }; val w = max(1e-9f, a[0]); val l = sqrt(a[4] * a[4] + a[5] * a[5] + a[6] * a[6]); val sure = ((l / w - .2f) / .3f).coerceIn(0f, 1f); var d = 0f; for (c in 0 until 3) d += (a[1 + c] / w - pos[i * 3 + c]) * a[4 + c] / max(1e-9f, l)
-            for (c in 0 until 3) { val m = a[4 + c] / max(1e-9f, l); on[i * 3 + c] = m * sure + nor[i * 3 + c] * (1 - sure); op[i * 3 + c] = pos[i * 3 + c] + m * d * sure; oc[i * 4 + c] = (a[7 + c] / w).roundToInt().coerceIn(0, 255).toByte() } }
-        return Level(op, on, oc) }
-}
