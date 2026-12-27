@@ -1,0 +1,3 @@
+Pincéis do Krita: 113, separados por letra
+Importar pincéis do Clip Studio (.sut)
+Atualizar o app por um botão

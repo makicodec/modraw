@@ -1,0 +1,356 @@
+package app.nanquim.ui
+
+/** Textos do Tutorial. Uma linha por botão: nome | para que serve | como usar. Com "Menu/Item" quando o nome se repete. */
+object Help {
+    class Tip(val name: String, val what: String, val how: String) { val opens get() = name in OPEN }
+    private val OPEN = setOf("Menu", "Arquivo", "Editar", "Tela", "Camada", "Seleção", "Filtro", "Exibir", "Caneta (menu)", "Pincéis e propriedades", "Cores", "Camadas", "Estabilizador", "Simetria", "Pressão da caneta", "Botões da caneta", "Opções do pincel", "Mais opções de camada", "Modo", "Mesclagem", "Motor", "Paleta")
+    private val map: Map<String, Tip> by lazy { (T1 + T2 + T3).lines().mapNotNull { l -> val p = l.split('|'); if (p.size == 3) p[0].trim() to Tip(p[0].trim().substringAfter('/'), p[1].trim(), p[2].trim()) else null }.toMap() }
+    fun find(raw0: String, ctx: String? = null): Tip? { val raw = raw0.removeSuffix(" (ligado)").trim(); val n = raw.trimEnd('…'); map["$ctx/$n"]?.let { return it }; map[n]?.let { return it }
+        if (Regex("[a-z]\\) .*").matches(n)) krita[n.take(1)]?.let { return Tip(n, it, "Toque para ver os pincéis desta letra e escolha um.") }
+        if (n.startsWith("Pincel atual")) return map["Pincel atual"]; if (n.startsWith("Ocultar ") || n.startsWith("Mostrar ")) return map["Ocultar camada"]; if (n.startsWith("Bloquear ") || n.startsWith("Desbloquear ")) return map["Bloquear camada"]; if (n.startsWith("Gradiente ")) return map["Barra do gradiente"]; if (n.startsWith("Cor principal, secundária")) return map["Cores em uso"]; if (n.startsWith("Seletor de cor")) return map["Seletor de cor"]
+        if (Regex("\\d+ × \\d+ px").matches(n)) return map["Medida do corte"]; return null }
+
+    val krita = mapOf("a" to "Apagam a camada: redonda, fina e macia.", "b" to "Os mais simples, para tudo. O número diz o que a pressão muda: opacidade, fluxo ou tamanho.", "c" to "Grafite de vários tipos, do duro ao macio, e o lápis deitado para sombrear.", "d" to "Canetas de traço limpo para a arte-final, da ponta fixa à pena e ao sumi-ê.", "e" to "Canetões de ponta redonda, chanfrada e seca.", "f" to "Cerdas que deixam falhas, como tinta quase sem água.", "g" to "Pincel seco com marca de papel amassado.", "h" to "Giz, pastel e carvão, com o grão do papel.", "i" to "Tinta fresca, que se mistura com a cor que já está na camada.", "j" to "Manchas de aquarela, com grão, respingos e bordas.", "k" to "Não põem tinta: borram, arrastam ou misturam o que já está na camada.", "l" to "Mudam a cor do que está embaixo: escurecem, clareiam ou tingem.", "t" to "Soltam formas ao acaso, boas para achar ideias de máquinas e silhuetas.", "u" to "Pixels exatos, sem suavização.", "v" to "Clonar, inchar, empurrar e encolher o desenho, e traços que se ligam sozinhos.", "w" to "Pinta mapa de relevo para jogos e 3D. A cor sai da inclinação da caneta.", "x" to "Desfocam ou dão nitidez só onde você passa.", "y" to "Texturas prontas: folhas, escamas, cabelo, madeira, esponja, estrelas e outras.", "z" to "Carimbos de folhagem, capim, corações, montanhas, brilhos e água.")
+
+    private const val T1 = """
+Tela de pintura|É aqui que o desenho acontece.|Desenhe com a caneta. Com dois dedos você move, aproxima e gira a tela. Toque com dois dedos desfaz, com três refaz e com quatro enquadra. Segurar um dedo parado pega a cor daquele ponto.
+Atualizar|Procura uma versão nova do Modraw e instala por cima da atual.|Toque e siga a janela. Os desenhos continuam salvos.
+Atualizar o aplicativo|Procura uma versão nova do Modraw e instala por cima da atual. Os desenhos continuam salvos.|Toque, leia o que mudou e confirme em Atualizar. Precisa de internet. Na primeira vez o Android pede uma permissão.
+Voltar para a galeria|Salva e volta para a lista de desenhos.|Toque uma vez. Não precisa salvar antes.
+Menu|Reúne todos os menus do app.|Toque e escolha uma das listas.
+Tutorial|Explica qualquer botão sem acionar nada.|Toque em Tutorial e depois no botão que você quer entender.
+Arquivo|Salvar, importar e exportar o desenho.|Toque para abrir a lista.
+Editar|Desfazer, copiar, colar e transformar.|Toque para abrir a lista.
+Tela|Tamanho, corte, giro e cor do papel. Vale para o desenho inteiro.|Toque para abrir a lista.
+Camada|Criar, juntar e ajustar camadas.|Toque para abrir a lista.
+Seleção|Ajustar a área selecionada.|Primeiro selecione algo com a ferramenta Seleção, depois use a lista.
+Filtro|Efeitos aplicados na camada atual: desfoque, cores, distorções e outros.|Escolha a categoria e o filtro. A prévia aparece na tela antes de você aplicar.
+Exibir|Zoom, giro, grade, simetria e tema. Não altera o desenho.|Toque para abrir a lista.
+menu/Caneta (menu)|Pressão, estabilizador, botões da caneta e desenho com o dedo.|Toque para abrir a lista.
+Caneta|Traço firme para contorno e arte-final.|Escolha o pincel no submenu e desenhe. Mais força deixa o traço mais grosso.
+Zoom e rotação; toque para enquadrar|Mostra o zoom e o giro da tela.|Toque para ver o desenho inteiro de novo.
+Desfazer|Volta a última ação.|Toque uma vez por passo, ou toque na tela com dois dedos.
+Refazer|Traz de volta o que você desfez.|Toque uma vez por passo, ou toque na tela com três dedos.
+Pressão da caneta|Ajusta como o traço responde à força da mão.|Toque em “Calibrar com a minha mão” e faça riscos leves e fortes. A linha reta é a resposta exata.
+Paleta pop-up|Pincéis favoritos, cores recentes e a roda de cor num círculo só.|Toque para abrir, escolha e continue desenhando. Toque fora para fechar.
+Pincéis e propriedades|Abre a lista de pincéis e todos os ajustes do pincel atual.|Toque para abrir. Toque no nome de um grupo para ver mais ajustes.
+Cores|Abre o painel de cores.|O círculo da frente é a cor principal e o de trás é a secundária.
+Camadas|Abre a lista de camadas.|Toque numa camada para desenhar nela. Segure e arraste para mudar a ordem.
+Fixar painel na lateral|Deixa o painel sempre aberto ao lado.|Toque no alfinete. Toque de novo para soltar.
+Soltar painel|Volta o painel a ser um pop-up.|Toque no alfinete.
+Pincel atual|Mostra o traço do pincel em uso.|Toque para ver os outros pincéis e os ajustes.
+Tamanho|Grossura do pincel, em pixels.|Arraste para os lados. Segure parado para digitar o número.
+Opacidade|Quanto a cor cobre o que está embaixo.|Arraste para a esquerda para deixar mais transparente.
+Estabilizador|Deixa o traço firme quando a mão treme.|“Amostras” é quantos pontos entram na média. “Atraso” é a distância entre a caneta e o traço. Quanto mais alto, mais lisa a linha.
+Pintar com transparência (apagar)|Apaga usando o próprio pincel atual, com a mesma ponta e textura.|Ligue, passe por cima do que quer apagar e desligue para voltar a pintar.
+Simetria|Repete o traço espelhado ou em círculo.|Escolha o tipo e desenhe de um lado: o outro aparece junto.
+Régua ligada|Faz o traço seguir a régua.|Crie uma régua na ferramenta Réguas. Aqui você só liga e desliga.
+Espelhar visão|Vira a tela como num espelho, para achar erros de proporção.|Toque para virar e toque de novo para voltar. O desenho não muda.
+Enquadrar|Mostra o desenho inteiro na tela.|Toque uma vez, ou toque na tela com quatro dedos.
+Pincel|Tintas: aquarela, óleo, guache e outras.|Escolha a tinta no submenu e pinte. A força da mão muda a quantidade de tinta.
+Lápis|Traço de grafite, carvão e giz, com textura de papel.|Bom para esboço. Pressione de leve para um cinza mais claro.
+Aerógrafo|Tinta em névoa, para sombra e brilho suaves.|Passe várias vezes para escurecer aos poucos.
+Decoração|Carimba formas ao longo do traço: folhas, estrelas, neve e outras.|Escolha a forma e risque. O tamanho muda o desenho das peças.
+Pincéis do Krita|Os 113 pincéis originais do Krita, separados pelas mesmas letras: a) borrachas, b) básicos, c) lápis e assim por diante.|Toque de novo no botão para abrir as categorias, escolha uma letra e depois o pincel. O tamanho original já vem ajustado.
+Pincéis importados|Os pincéis que você trouxe do Clip Studio Paint.|Toque de novo no botão para ver a lista e escolha um. Para trazer mais, toque em Importar pincéis.
+Importar pincéis (.sut)|Traz pincéis do Clip Studio Paint com ponta, textura e ajustes.|Escolha um ou mais arquivos .sut, ou um .zip com vários.
+Categoria|Troca o grupo de pincéis do Krita mostrado na lista.|Toque, escolha a letra e depois o pincel.
+Borracha|Apaga a camada atual.|Passe por cima. Um clique no botão de baixo da caneta também liga e desliga a borracha.
+Misturar|Junta e desfoca as cores que já estão na tela.|Escolha o tipo e passe por cima da divisa entre duas cores.
+Liquefazer|Deforma o desenho como massinha.|Escolha Empurrar, Inflar ou Contrair, aumente o tamanho do pincel e arraste devagar.
+Mover e transformar|Move, aumenta, gira e deforma a camada ou a seleção.|Escolha o modo no submenu, arraste as alças e toque em Aplicar.
+Cortar|Muda as bordas do desenho e descarta o que sobra.|Arraste as bolinhas das bordas e toque em Cortar.
+Medida do corte|Tamanho que o desenho terá depois do corte.|Arraste as bolinhas para mudar.
+Cancelar|Sai sem mudar nada.|Toque uma vez.
+Seleção automática|Seleciona sozinha a área de uma cor.|Toque dentro da área. Aumente a tolerância se ela pegar de menos.
+Preencher|Pinta uma área fechada de uma vez.|Toque dentro do contorno. “Fechar vãos” evita que a tinta vaze.
+Gradiente|Pinta uma passagem suave entre cores.|Risque do ponto onde começa até onde termina. As cores você monta neste painel.
+Figura|Faz linhas, retângulos, elipses e estrelas perfeitas.|Escolha a figura e arraste na tela.
+Réguas|Guias que prendem o traço: retas, círculos e perspectiva.|Escolha o tipo, arraste os pontos roxos para o lugar e desenhe com qualquer pincel.
+Texto|Escreve no desenho.|Toque onde o texto deve ficar, digite e escolha fonte e tamanho.
+Balão|Balões de fala para quadrinhos.|Escolha o formato e arraste na tela. Dá para incluir o rabicho.
+Quadros de mangá|Divide a página em quadros.|Arraste para criar um quadro ou use “Dividir a página”.
+Editar vetor|Muda traços feitos numa camada vetorial.|Escolha a ação e toque em cima de um traço.
+Conta-gotas|Pega uma cor que já está no desenho.|Toque na cor. Com qualquer pincel, segurar um dedo parado faz o mesmo.
+Navegar|Move, gira e aproxima a tela sem desenhar.|Escolha o modo e arraste.
+"""
+    private const val T2 = """
+Nova camada|Cria uma folha transparente por cima da atual.|Toque uma vez. Use uma camada para o esboço, outra para o traço e outra para a cor.
+Nova camada vetorial|Guarda os traços como linhas que dá para corrigir depois.|Desenhe normalmente e use a ferramenta Editar vetor para mudar grossura ou apagar até o cruzamento.
+Nova pasta|Agrupa camadas.|Crie a pasta e arraste camadas para dentro dela.
+Mais opções de camada|Abre o menu Camada completo.|Toque para ver a lista.
+Modo|Como a camada se mistura com as de baixo.|“Multiplicar” serve para sombra, “Adicionar” para brilho. Normal só cobre.
+Recortar na camada de baixo|A pintura só aparece onde a camada de baixo tem tinta.|Ligue na camada de sombra, logo acima da camada de cor.
+Travar pixels transparentes|Impede pintar fora do que já está pintado.|Ligue e mude a cor de um traço sem sair dele.
+Bloquear camada|Impede desenhar, apagar ou excluir a camada. Uma pasta bloqueada protege tudo que está dentro.|Toque no cadeado para bloquear e toque de novo para liberar.
+Camada de referência|O balde e a seleção automática passam a usar o contorno desta camada.|Ligue na camada do traço e pinte em outra.
+Rascunho (não exporta)|A camada aparece aqui, mas não sai na imagem exportada.|Ligue na camada do esboço.
+Criar máscara|Esconde partes da camada sem apagar.|Crie, toque na máscara e pinte com a borracha para esconder. Pintar de novo mostra.
+Subir camada|Passa a camada para cima da próxima.|Toque uma vez por posição.
+Descer camada|Passa a camada para baixo da anterior.|Toque uma vez por posição.
+Duplicar|Faz uma cópia da camada atual.|Toque uma vez. A cópia fica logo acima.
+Mesclar com a de baixo|Junta esta camada com a de baixo numa só.|Toque uma vez. Dá para desfazer.
+Propriedades e efeitos|Cor da camada, contorno, retícula e ajustes.|Toque e mude os valores. O resultado aparece na hora.
+Excluir camada|Apaga a camada atual.|Toque uma vez. Dá para desfazer.
+Ocultar camada|Mostra ou esconde a camada.|Toque no olho.
+Seletor|Escolha a cor num desenho: roda, triângulo, retângulo ou círculo.|Toque no formato que preferir e arraste a bolinha.
+Barras|Ajuste a cor por números.|Arraste cada barra, ou segure para digitar.
+Paletas|Coleções de cores prontas e as suas.|Escolha a coleção em “Paleta” e toque numa cor.
+Paleta|Troca a coleção de cores mostrada.|Toque e escolha. “Minhas cores” guarda as que você adicionou.
+Roda com quadrado|Seletor com o matiz em volta e o tom no quadrado.|Gire a bolinha do anel e depois ajuste no quadrado.
+Roda com triângulo|Seletor com o matiz em volta e o tom no triângulo.|As pontas são a cor pura, o branco e o preto.
+Seletor de cor|Escolhe a cor principal.|Arraste a bolinha até a cor desejada.
+Cores em uso|Cor principal, cor secundária e transparente. Ao lado, sugestões que combinam.|Toque na secundária para trocar as duas de lugar.
+Amostras de cor|Cores para usar com um toque.|Toque para usar. Em “Minhas cores”, segure para remover.
+Guardar cor|Põe a cor atual em “Minhas cores”.|Toque uma vez.
+Código hexadecimal da cor|Digite o código de qualquer cor.|Escreva seis letras ou números, como 557C1E, e toque em Adicionar.
+Adicionar|Usa a cor do código e guarda em “Minhas cores”.|Digite o código ao lado antes de tocar.
+Matiz|A cor em si: vermelho, amarelo, verde e assim por diante.|Arraste para os lados.
+Saturação|Quanto a cor é viva.|Para a esquerda ela fica cinza.
+Brilho|Quanto a cor é clara.|Para a esquerda ela escurece.
+Vermelho|Quantidade de luz vermelha na cor, de 0 a 255.|Arraste, ou segure para digitar.
+Verde|Quantidade de luz verde na cor, de 0 a 255.|Arraste, ou segure para digitar.
+Azul|Quantidade de luz azul na cor, de 0 a 255.|Arraste, ou segure para digitar.
+Opções do pincel|Duplicar, renomear, excluir ou restaurar o pincel.|Toque e escolha. Duplicar antes de mexer preserva o original.
+Básico|Mesclagem, motor, tamanho, opacidade e fluxo.|Toque para abrir ou fechar o grupo.
+Mesclagem|Como a tinta deste pincel se mistura com a camada.|Toque e escolha um modo.
+Motor|O tipo de pincel: pintar, misturar, arrastar, clonar ou deformar.|Toque e escolha. Em geral não precisa mudar.
+Fluxo|Quanta tinta sai a cada passo do pincel.|Baixo deixa a cor crescer aos poucos.
+Suavização|Alisa o traço de leve, quase sem atraso.|Arraste para aumentar.
+Amostras|Quantos pontos da caneta entram na média do traço.|Comece com 20 para arte-final. 1 desliga.
+Atraso (corda)|O traço segue a caneta como se puxado por uma corda.|Aumente para curvas longas e firmes. 0 desliga.
+Suavizar pressão|Evita mudanças bruscas de grossura.|Aumente se o traço engrossa e afina aos pulos.
+Afinamento|Deixa as pontas do traço finas.|Abra o grupo e ajuste a entrada e a saída.
+Entrada afinada|Comprimento da ponta fina no começo do traço.|Arraste para aumentar.
+Saída afinada|Comprimento da ponta fina no fim do traço.|Arraste para aumentar.
+Ponta|Forma, dureza e ângulo da ponta.|Abra o grupo e escolha a forma.
+Dureza|Quanto a borda do traço é nítida.|Baixo deixa a borda macia.
+Achatamento|Deixa a ponta ovalada, como caneta de caligrafia.|Arraste e combine com o ângulo.
+Ângulo|Inclinação da ponta.|Arraste para girar.
+Espaçamento|Distância entre os carimbos que formam o traço.|Baixo deixa contínuo, alto separa.
+Pressão|O que a força da mão controla neste pincel.|Abra o grupo e ajuste tamanho, opacidade e fluxo.
+Dinâmica|O que a força, a velocidade e a inclinação mudam no traço.|Abra o grupo e ajuste.
+Pressão → tamanho|Quanto a força engrossa o traço.|100% vai do fio até o tamanho total. 0 mantém fixo.
+Pressão → opacidade|Quanto a força deixa a cor mais cheia.|Arraste para aumentar.
+Pressão → fluxo|Quanto a força aumenta a tinta.|Arraste para aumentar.
+Curva de pressão|Deixa este pincel mais sensível ou mais firme.|O ajuste geral da caneta fica em Pressão da caneta.
+Velocidade → tamanho|Traço rápido fica mais fino ou mais grosso.|Arraste a partir do zero.
+Inclinação → tamanho|Deitar a caneta engrossa o traço.|Arraste para aumentar, se a caneta informar inclinação.
+Dispersão|Espalha e varia os carimbos do pincel.|Abra o grupo e ajuste.
+Variação de tamanho|Cada carimbo sai com um tamanho.|Arraste para variar mais.
+Variação de ângulo|Cada carimbo sai girado.|Arraste para variar mais.
+Variação de opacidade|Cada carimbo sai mais ou menos forte.|Arraste para variar mais.
+Espalhamento|Joga os carimbos para longe da linha.|Arraste para espalhar mais.
+Partículas por passo|Quantos carimbos saem por vez.|Arraste para aumentar.
+Cor|Muda a cor sozinha ao longo do traço.|Abra o grupo e ajuste as variações.
+Variação de matiz|Cada carimbo sai com uma cor vizinha.|Arraste para variar mais.
+Variação de saturação|Cada carimbo sai mais vivo ou mais apagado.|Arraste para variar mais.
+Variação de brilho|Cada carimbo sai mais claro ou mais escuro.|Arraste para variar mais.
+Mistura com a cor secundária|Junta a cor de trás no traço.|Arraste para usar mais da secundária.
+Mistura|Como o pincel mistura a tinta com a tela.|Abra o grupo e ajuste tinta e arraste.
+Quantidade de tinta|Quanto da sua cor entra na mistura.|0 só mistura o que já existe.
+Arraste da cor|Por quanto tempo a cor é puxada.|Arraste para puxar mais longe.
+Textura|Grão de papel ou tela no traço.|Abra o grupo, escolha a textura e ajuste a força.
+Força da textura|Quanto o grão aparece.|Arraste para aumentar.
+Escala da textura|Tamanho do grão.|Arraste para aumentar.
+Borda de aquarela|Escurece a borda da pincelada, como tinta molhada.|Arraste para aumentar.
+Quadro anterior|Vai para o quadro anterior da animação.|Toque uma vez.
+Próximo quadro|Vai para o próximo quadro da animação.|Toque uma vez.
+Novo quadro|Cria um quadro vazio na animação.|Toque uma vez.
+Duplicar quadro|Copia o quadro atual.|Toque e mude só o que se mexe.
+Papel cebola|Mostra os quadros vizinhos apagados, para guiar o movimento.|Toque para ligar e desligar.
+"""
+    private const val T3 = """
+Caneta G|Bico clássico de mangá, com muita variação de grossura.|Pressione mais nas curvas e solte no fim.
+Caneta Maru|Bico fino para detalhes, cabelo e cílios.|Use de leve.
+Nanquim técnico|Linha de grossura fixa.|Bom para cenário e objetos.
+Caligrafia|Ponta chata inclinada.|A grossura muda com a direção.
+Entrada e saída|Traço que afina sozinho nas pontas.|Risque rápido.
+Pena áspera|Traço seco e irregular.|Bom para contorno com textura.
+Pixel (sem suavização)|Traço sem borda macia, para pixel art.|Use 1 px e aproxime bastante.
+Marcador|Caneta marca-texto que não acumula no mesmo traço.|Pinte áreas de uma vez só.
+Lápis HB|Lápis comum, para esboço.|Incline a mão e pressione de leve.
+Lápis 6B|Lápis macio e escuro.|Bom para sombra.
+Lapiseira|Traço fino e uniforme.|Bom para esboço limpo.
+Carvão|Traço largo e granulado.|Bom para manchas de sombra.
+Giz pastel|Pó colorido sobre papel.|Passe em camadas.
+Giz de cera|Cera com falhas do papel.|Pressione para cobrir mais.
+Aquarela com borda|Aguada com a borda mais escura.|Pinte cada área num traço só.
+Aquarela úmida|Mancha macia que se espalha.|Passe de novo para escurecer.
+Óleo|Tinta com marcas de cerdas que puxa a cor de baixo.|Dê pinceladas curtas.
+Guache|Tinta opaca e lisa.|Bom para cor chapada.
+Pintura opaca|Pincel para pintar e misturar ao mesmo tempo.|Mais força, mais tinta.
+Pincel seco|Cerdas com falhas.|Bom para madeira e tecido.
+Sumi-ê|Pincel japonês de tinta.|Varie a força no mesmo gesto.
+Macio|Névoa bem suave.|Bom para sombra e luz.
+Forte|Névoa que cobre mais rápido.|Bom para fundo.
+Spray|Pontinhos de tinta.|Segure para juntar mais.
+Respingos|Gotas espalhadas.|Toque ou risque rápido.
+Brilho (adicionar)|Clareia como luz.|Use cor viva sobre fundo escuro.
+Retícula|Pontos de quadrinhos.|Risque a área de sombra.
+Folhas|Carimba folhas com variação de cor.|Risque em volta dos galhos.
+Capim|Carimba tufos de capim.|Risque na linha do chão.
+Pétalas|Carimba pétalas soltas.|Risque pelo ar da cena.
+Neve|Carimba flocos.|Risque sobre fundo escuro.
+Nuvens|Carimba nuvem macia.|Risque em círculos.
+Estrelas|Carimba estrelas.|Risque no céu.
+Corações|Carimba corações.|Risque onde quiser.
+Cintilar|Carimba brilhos.|Toque nos pontos de luz.
+Corrente|Desenha elos ao longo do traço.|Risque devagar.
+Renda|Desenha renda ao longo do traço.|Risque na barra da roupa.
+Hachura|Linhas paralelas de sombra.|Pinte a área da sombra.
+Hachura cruzada|Linhas cruzadas de sombra.|Pinte a área mais escura.
+Esboço em teia|Liga traços próximos com fios.|Risque várias vezes no mesmo lugar.
+Dura|Borracha de borda nítida.|Passe por cima.
+Macia|Borracha de borda suave.|Bom para clarear aos poucos.
+Amassável|Clareia sem apagar tudo, como limpa-tipos.|Passe de leve sobre o lápis.
+Desfocar cor|Mistura as cores vizinhas.|Passe na divisa entre duas cores.
+Dedo|Arrasta a tinta como um dedo.|Puxe na direção desejada.
+Espátula|Arrasta tinta com marcas.|Puxe em gestos curtos.
+Desfoque|Tira o foco da área.|Passe mais vezes para desfocar mais.
+Nitidez|Deixa a área mais definida.|Passe poucas vezes.
+Clarear|Clareia o que já está pintado.|Passe onde a luz bate.
+Escurecer|Escurece o que já está pintado.|Passe onde há sombra.
+Saturar|Deixa a cor mais viva.|Passe por cima.
+Clonar|Copia um pedaço do desenho para outro lugar.|Segure um dedo parado na origem e depois pinte no destino.
+Empurrar|Puxa o desenho junto com a caneta.|Use pincel grande e arraste curto.
+Inflar|Aumenta o que está sob o pincel.|Deixe a caneta parada em cima.
+Contrair|Diminui o que está sob o pincel.|Deixe a caneta parada em cima.
+Girar ↺|Torce para a esquerda.|Deixe a caneta parada em cima.
+Girar ↻|Torce para a direita.|Deixe a caneta parada em cima.
+Mover camada|Muda a camada de lugar.|Arraste.
+Escala e rotação|Aumenta, diminui e gira.|Arraste os cantos para o tamanho e a alça de cima para girar.
+Distorcer (perspectiva)|Puxa cada canto separado.|Arraste os quatro cantos.
+Malha|Deforma por uma grade de pontos.|Arraste cada ponto da grade.
+Retângulo|Forma de quatro lados. No painel de cores, é o seletor retangular.|Arraste de um canto ao outro.
+Elipse|Forma oval ou redonda.|Arraste de um canto ao outro.
+Círculo|Seletor de cor em círculo, com barra de brilho.|Arraste a bolinha.
+Laço|Contorno livre.|Contorne a área com a caneta. Ela fecha sozinha.
+Polígono|Contorno de linhas retas.|Toque em cada canto e termine tocando no primeiro.
+Tirar seleção|Volta a valer o desenho inteiro.|Toque uma vez.
+Difusão da borda|Suaviza a borda da seleção.|Arraste para aumentar.
+Área contígua|Pega só a região encostada no toque.|Toque dentro da área.
+Cor em toda a tela|Pega a cor em todo o desenho.|Toque na cor.
+Tolerância|Quanto a cor pode variar e ainda ser incluída.|Aumente se ficar faltando borda.
+Fechar vãos|Ignora buraquinhos no contorno.|Aumente se a tinta vazar.
+Expandir|Aumenta a área em alguns pixels.|Arraste. Valor negativo encolhe.
+Expandir sob a linha|A tinta entra um pouco embaixo do contorno, sem falha branca.|1 ou 2 px costuma bastar.
+Referência|Quais camadas o app olha para achar o contorno.|Escolha “Camadas de referência” se o traço está em outra camada.
+Balde|Preenche a área tocada.|Toque dentro do contorno.
+Envolver e preencher|Preenche todas as áreas fechadas de uma região.|Contorne várias áreas de uma vez.
+Desenhar|Só contorno, só preenchimento ou os dois.|Toque e escolha.
+Proporção|Mantém a figura regular, como quadrado e círculo.|Toque e escolha.
+Lados / pontas|Quantos lados ou pontas a figura tem.|Arraste.
+Canto|Quanto o canto é arredondado.|Arraste.
+Linha|Linha reta.|Arraste do começo ao fim.
+Curva|Linha curva.|Arraste a linha e depois puxe o meio.
+Retângulo arredondado|Retângulo com cantos redondos.|Arraste de um canto ao outro.
+Polígono regular|Triângulo, pentágono, hexágono e outros.|Escolha os lados e arraste.
+Estrela|Estrela com quantas pontas quiser.|Escolha as pontas e arraste.
+Polilinha|Várias retas ligadas.|Toque em cada canto e conclua no aviso da tela.
+Linear|As cores passam em linha reta.|Risque do começo ao fim.
+Radial|As cores saem do centro em círculo.|Risque do centro para fora.
+Cônico|As cores giram em volta do centro.|Risque a partir do centro.
+Refletido|Vai e volta, igual dos dois lados.|Risque do meio para fora.
+Espiral|As cores giram em espiral.|Risque a partir do centro.
+Quadrado|As cores saem do centro em quadrado.|Risque do centro para fora.
+Repetir|Repete as cores depois do fim do risco.|Ligue e faça um risco curto.
+Criar gradiente|Começa um gradiente seu.|Toque e depois mude as cores na barra.
+Barra do gradiente|As cores do gradiente em ordem.|Toque na barra para criar uma cor, arraste a bolinha para mover.
+Gradiente pronto|Um gradiente salvo.|Toque para usar e editar.
+Opacidade do ponto|Transparência da cor escolhida na barra.|Escolha uma bolinha e arraste.
+Escolher a cor do ponto|Muda a cor da bolinha escolhida.|Toque e use o seletor ou o código.
+Usar a cor principal|Põe a cor principal na bolinha escolhida.|Toque uma vez.
+Inverter|Troca a ordem das cores.|Toque uma vez.
+Remover ponto|Tira a cor escolhida do gradiente.|Escolha a bolinha antes.
+Excluir gradiente|Apaga este gradiente da lista.|Toque uma vez.
+Dividir a página|Cria os quadros da página de uma vez.|Escolha linhas e colunas.
+Quadro retangular|Quadro reto.|Arraste de um canto ao outro.
+Quadro livre|Quadro com cantos onde você quiser.|Toque em cada canto.
+Espessura|Grossura da linha.|Arraste.
+Rabicho|A pontinha que aponta para quem fala.|Escolha com ou sem.
+Arredondado|Balão retangular de canto redondo.|Arraste na tela.
+Pensamento|Balão em nuvem.|Arraste na tela.
+Grito|Balão pontudo.|Arraste na tela.
+Reta|Régua de uma linha.|Arraste os dois pontos e desenhe perto.
+Linhas paralelas|Todos os traços saem na mesma direção.|Ajuste a direção pelos dois pontos.
+Linhas radiais|Todos os traços vão para um ponto.|Arraste o ponto de fuga.
+Círculos concêntricos|Traços em círculo em volta de um ponto.|Arraste o centro.
+Perspectiva 1 ponto|Guia de perspectiva de frente.|Arraste o ponto para o horizonte.
+Perspectiva 2 pontos|Guia de perspectiva de canto.|Arraste os dois pontos para o horizonte.
+Perspectiva 3 pontos|Perspectiva vista de cima ou de baixo.|Arraste os três pontos.
+Atrair o traço|Liga ou desliga a força da régua.|Toque para mudar.
+Remover régua|Tira a régua do desenho.|Toque uma vez.
+Apagar até o cruzamento|Apaga a sobra da linha até onde ela cruza outra.|Toque na sobra.
+Apagar traço inteiro|Apaga a linha toda.|Toque nela.
+Engrossar traço|Deixa a linha mais grossa.|Toque nela, mais de uma vez se precisar.
+Afinar traço|Deixa a linha mais fina.|Toque nela, mais de uma vez se precisar.
+Recolorir traço|Passa a linha para a cor principal.|Escolha a cor e toque na linha.
+Simplificar traço|Alisa a linha.|Toque nela.
+Raio de toque|Distância para o toque achar a linha.|Aumente se estiver difícil acertar.
+Cor visível|Pega a cor como aparece na tela.|Toque na cor.
+Camada atual|Pega a cor só da camada em uso.|Toque na cor.
+Mover tela|Arrasta a tela.|Arraste com a caneta ou o dedo.
+Girar tela|Gira a tela.|Arraste em círculo.
+Lupa|Aproxima e afasta.|Arraste para cima ou para baixo.
+Salvar|Grava o desenho agora.|O app também salva sozinho.
+Renomear|Muda o nome.|Digite e confirme.
+Importar pincéis|Traz pincéis do Clip Studio Paint com ponta, textura e ajustes.|Escolha um ou mais arquivos .sut, ou um .zip com vários. Eles ficam em Pincéis importados.
+Importar imagem|Põe uma foto ou imagem do tablet numa camada nova.|Escolha o arquivo, arraste as alças para ajustar o tamanho e toque em Aplicar.
+Exportar|Gera PNG, JPG, WebP, PSD, ORA ou GIF.|Escolha o formato e onde salvar.
+Recortar|Tira a seleção e guarda para colar.|Selecione antes.
+Copiar|Guarda uma cópia da seleção ou da camada.|Selecione antes.
+Colar|Põe a cópia numa camada nova.|Toque uma vez.
+Limpar camada ou seleção|Apaga tudo da camada ou só a seleção.|Dá para desfazer.
+Preencher com a cor principal|Pinta a camada ou a seleção inteira.|Escolha a cor antes.
+Deformar por malha|Deforma por uma grade de pontos.|Arraste os pontos e toque em Aplicar.
+Tamanho da imagem|Aumenta ou diminui o desenho todo.|Digite a nova medida.
+Tamanho da tela|Dá mais ou menos espaço em volta, sem mudar o desenho.|Digite a nova medida.
+Cortar pela seleção|Deixa só a área selecionada.|Selecione antes.
+Girar 90° à direita|Gira o desenho todo.|Toque uma vez.
+Girar 90° à esquerda|Gira o desenho todo.|Toque uma vez.
+Espelhar na horizontal|Inverte o desenho da esquerda para a direita.|Isso muda o desenho. Só para conferir, use Espelhar visão.
+Espelhar na vertical|Vira o desenho de cabeça para baixo.|Isso muda o desenho.
+Cor do papel|Cor de fundo do desenho.|Escolha Transparente para exportar sem fundo.
+Dividir em quadros de mangá|Cria os quadros da página de uma vez.|Escolha linhas e colunas.
+Nova camada de pintura|Cria uma folha transparente.|Toque uma vez.
+Nova camada de cor sólida|Uma camada toda de uma cor.|Mude a cor em Propriedades.
+Nova camada de ajuste|Muda as cores do que está embaixo sem estragar o original.|Escolha o ajuste e mova os valores.
+Nova pasta de animação|Cada camada dentro dela vira um quadro.|Crie e desenhe quadro a quadro.
+Mesclar visíveis|Junta todas as camadas que aparecem.|Dá para desfazer.
+Achatar tudo|Junta o desenho numa camada só.|Dá para desfazer.
+Copiar visível para nova camada|Faz uma camada com tudo que aparece.|As outras continuam iguais.
+Rasterizar|Transforma vetor, máscara e efeitos em pintura comum.|Dá para desfazer.
+Selecionar tudo|Seleciona o desenho inteiro.|Toque uma vez.
+Seleção/Inverter|Troca o que está selecionado pelo que não está.|Toque uma vez.
+Expandir ou contrair|Aumenta ou diminui a seleção.|Digite os pixels. Negativo diminui.
+Suavizar borda|Deixa a borda da seleção gradual.|Digite os pixels.
+Só o contorno|Seleciona só uma faixa na borda.|Digite a largura.
+Selecionar o conteúdo da camada|Seleciona tudo que está pintado na camada.|Toque uma vez.
+Criar máscara da seleção|Mostra só o que está selecionado, sem apagar o resto.|Selecione antes.
+Tamanho real (100%)|Cada ponto do desenho vira um ponto da tela.|Toque uma vez.
+Zerar rotação|Endireita a tela.|Toque uma vez.
+Girar visão 15°|Gira a tela um pouco.|Toque quantas vezes quiser. O desenho não muda.
+Grade|Linhas de apoio sobre o desenho.|Escolha a distância. A grade não é exportada.
+Tema de cores|Muda as cores do app.|Escolha um dos temas.
+Pressão e calibração|Ajusta a caneta para a força da sua mão.|Toque em “Calibrar com a minha mão”.
+Desenhar com o dedo|Define se o dedo desenha ou só move a tela.|No automático, o dedo para de desenhar quando a caneta é usada.
+Botões da caneta|Escolhe o que cada botão da caneta faz.|Toque na função e escolha outra. O padrão é borracha embaixo e conta-gotas em cima.
+Fechar|Fecha esta janela.|Toque uma vez. Os ajustes já feitos ficam valendo.
+Aplicar|Confirma a mudança que está na prévia.|Toque quando gostar do resultado.
+Forma da ponta|O desenho do carimbo que forma o traço.|Toque e escolha uma ponta da lista.
+Textura do papel|O grão que aparece dentro do traço.|Toque e escolha. Depois ajuste a força.
+Seguir a direção do traço|A ponta gira junto com o movimento.|Ligue para pontas chatas, folhas e correntes.
+Suavizar serrilhado|Deixa a borda do traço lisa.|Desligue só para pixel art.
+Ajustes da ferramenta|Abre os ajustes da ferramenta em uso.|Toque uma vez.
+Completar a linha ao soltar|O traço alcança a caneta quando você levanta a mão.|Desligue se a ponta final sair com um risco a mais.
+Sem|Desliga o estabilizador.|Toque uma vez.
+Leve|Tira só o tremor pequeno.|Bom para esboço.
+Lineart|Linha firme com pouco atraso.|Bom para contorno.
+Corda|A linha segue a caneta de longe.|Bom para curvas longas.
+Máximo|Linha muito lisa e com atraso.|Desenhe devagar.
+Camadas da lista|Uma camada do desenho.|Toque para desenhar nela. Segure e arraste para mudar a ordem.
+Pincel do menu|Um pincel desta ferramenta.|Toque para usar. Segure para duplicar, renomear ou excluir.
+Ajustes|Muda brilho, contraste, matiz e outras cores.|Escolha o filtro, mova as barras e aplique.
+"""
+}

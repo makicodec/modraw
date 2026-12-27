@@ -1,0 +1,15 @@
+# nunca publicar: assina as atualizações
+chave/
+*.jks
+*.keystore
+dist/
+# instruções particulares para o Claude
+CLAUDE.md
+CLAUDE.local.md
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store

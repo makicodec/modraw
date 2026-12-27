@@ -1,0 +1,30 @@
+# Modraw
+
+App de desenho para Android (8.0 ou mais novo), feito para caneta. Junta a organização do Clip Studio Paint com a do Krita.
+
+- `app/src/main/java/app/nanquim/engine`: motor de pintura em Kotlin puro, sem Android.
+- `app/src/main/java/app/nanquim/ui`: telas, caneta e gestos.
+- `docs/FUNCOES.md`: funções do Clip Studio e do Krita e o que já existe aqui.
+
+## Instalar
+Baixe `Modraw.apk` na página de versões (Releases), abra no tablet e permita "instalar apps desconhecidos". Depois disso, use o botão **Atualizar** dentro do app. Atualizações mantêm os desenhos.
+
+## Montar
+Precisa de JDK 17 ou 21 e do Android SDK 34 (o Android Studio traz os dois).
+
+- `./gradlew assembleDebug`: monta para testar.
+- `./gradlew publicar`: deixa em `dist/` o `Modraw.apk` e o `versao.json` de uma versão nova. Precisa da pasta `chave/`, que não fica no repositório, e de `github.dono` no `gradle.properties`.
+
+No Windows, troque `./gradlew` por `gradlew.bat`.
+
+## Testes
+- `app/src/test/java/KritaTest.kt`: refaz o traço de referência com os 113 pincéis do Krita.
+- `app/src/test/java/SutTest.kt`: importa pincéis `.sut` e desenha com cada um.
+- `app/src/test/java/EngineTest.kt`: motor (estabilizador, pressão, camadas, arquivos, filtros).
+- `app/src/test/java/PenKeysTest.kt`: botões da caneta.
+- `app/src/test/robo/Shots.kt`: roda o app num Android simulado (Robolectric), desenha com caneta simulada e tira fotos.
+
+## Créditos
+- Pontas, texturas e ajustes em `app/src/main/resources/krita` são os pincéis padrão do Krita, de David Revoy, Ramon Miranda e outros, em domínio público (CC-0). O motor desses pincéis (`engine/Krita.kt`) foi escrito em Kotlin seguindo as fórmulas do código-fonte do Krita, que é GPL-3.0; por isso o Modraw também é distribuído sob a GPL-3.0 (arquivo `LICENSE`).
+- A leitura dos arquivos `.sut` segue o que os projetos abertos brush-bridge e Brush-Ferry descobriram sobre o formato.
+- Modraw não tem ligação com o Krita nem com o Clip Studio Paint (CELSYS).
