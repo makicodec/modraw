@@ -16,6 +16,6 @@ object Fine {
     fun side(v: Int, k: Float) = maxOf(1, (v * k).roundToInt())
     /** A maior qualidade em que o desenho de w × h (na medida escolhida) não passa de tantos pontos. */
     fun best(w: Int, h: Int, most: Long): Float = LEVELS.last { k -> k == 1f || side(w, k).toLong() * side(h, k) <= most && maxOf(side(w, k), side(h, k)) <= 16000 }
-    /** nível: 0 normal, 1 alta, 2 máxima; mem = memória que o app pode usar. */
-    fun pick(level: Int, w: Int, h: Int, mem: Long): Float = when (level) { 0 -> 1f; 1 -> best(w, h, minOf(HIGH, mem / 13)); else -> best(w, h, minOf(MOST, mem / 13)) }
+    /** nível: 0 normal, 1 alta, 2 máxima; mem = memória que o app pode usar. Na alta cabem ao menos seis camadas cheias (4 bytes por ponto). */
+    fun pick(level: Int, w: Int, h: Int, mem: Long): Float = when (level) { 0 -> 1f; 1 -> best(w, h, minOf(HIGH, mem / 26)); else -> best(w, h, minOf(MOST, mem / 13)) }
 }

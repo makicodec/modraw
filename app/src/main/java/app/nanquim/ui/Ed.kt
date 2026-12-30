@@ -56,7 +56,7 @@ class Ed(val x: Context, val file: File, var title: String) {
     val prefs = x.getSharedPreferences("nq", 0)
 
     lateinit var doc: Doc                         // só o thread de trabalho altera
-    lateinit var hist: History
+    var hist = History(0)
     @Volatile var w = 1; @Volatile var h = 1; /** Qualidade do desenho aberto (veja Fine). */ @Volatile var fine = 1f; private set
     var tiles: Array<Bitmap> = arrayOf(); var bw = 0; var bh = 0
     var rows: List<Row> = listOf(); var active = 0; var canUndo = false; var canRedo = false; var hasSel = false; var frames = 0; var frame = 0; var fps = 8; var onion = true; var paper = 0

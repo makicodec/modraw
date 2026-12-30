@@ -15,7 +15,8 @@ object Files {
         val b = ByteArray(TN * 4)
         for (a in t.t) { if (a == null) { o.writeByte(0); continue }; o.writeByte(1); var i = 0; for (c in a) { b[i] = (c ushr 24).toByte(); b[i + TN] = (c shr 16).toByte(); b[i + 2 * TN] = (c shr 8).toByte(); b[i + 3 * TN] = c.toByte(); i++ }; o.write(b) }
     }
-    private fun rt(i: DataInputStream, w: Int, h: Int): Tiles { val t = Tiles(w, h); val b = ByteArray(TN * 4); for (k in t.t.indices) if (i.readByte().toInt() == 1) { i.readFully(b); t.t[k] = Flat.of(IntArray(TN) { ((b[it].toInt() and 255) shl 24) or ((b[it + TN].toInt() and 255) shl 16) or ((b[it + 2 * TN].toInt() and 255) shl 8) or (b[it + 3 * TN].toInt() and 255) }) }; return t }
+    /** Camadas duplicadas dividem os mesmos blocos na memória. "seen" refaz isso ao abrir; sem ele, um desenho que cabia aberto não caberia ao reabrir. */
+    private fun rt(i: DataInputStream, w: Int, h: Int, seen: HashMap<Long, IntArray>): Tiles { val t = Tiles(w, h); val b = ByteArray(TN * 4); for (k in t.t.indices) if (i.readByte().toInt() == 1) { i.readFully(b); val a = Flat.of(IntArray(TN) { ((b[it].toInt() and 255) shl 24) or ((b[it + TN].toInt() and 255) shl 16) or ((b[it + 2 * TN].toInt() and 255) shl 8) or (b[it + 3 * TN].toInt() and 255) }); if (a != null) { val o = seen.getOrPut(CRC32().apply { update(b) }.value) { a }; t.t[k] = if (o.contentEquals(a)) o else a } }; return t }
     private fun wl(o: DataOutputStream, l: Layer) {
         o.writeInt(l.id); o.writeUTF(l.kind.name); o.writeUTF(l.name)
         for (f in listOf(l.maskOn, l.visible, l.clip, l.lockAlpha, l.locked, l.reference, l.draft, l.tint, l.open, l.anim, l.through)) o.writeBoolean(f)
@@ -30,17 +31,17 @@ object Files {
         if (i.readInt() != 0x4e514d31) throw IOException("Não é um projeto Modraw"); if (i.readInt() > 3) throw IOException("Projeto criado por uma versão mais nova")
         val w = i.readInt(); val h = i.readInt(); if (w !in 1..20000 || h !in 1..20000) throw IOException("Tamanho inválido")
         val d = Doc(w, h); val act = i.readInt(); d.fps = i.readInt(); d.dpi = i.readInt(); d.paper = i.readInt(); d.frame = i.readInt()
-        repeat(i.readInt()) { d.root.add(rl(i, w, h)) }; d.active = act
+        val seen = HashMap<Long, IntArray>(); repeat(i.readInt()) { d.root.add(rl(i, w, h, seen)) }; d.active = act
         d.restore(d.snap("")); i.close(); return d
     }
-    private fun rl(i: DataInputStream, w: Int, h: Int): Layer {
+    private fun rl(i: DataInputStream, w: Int, h: Int, seen: HashMap<Long, IntArray>): Layer {
         val l = Layer(i.readInt(), Kind.valueOf(i.readUTF()), i.readUTF(), 1, 1)
         l.maskOn = i.readBoolean(); l.visible = i.readBoolean(); l.clip = i.readBoolean(); l.lockAlpha = i.readBoolean(); l.locked = i.readBoolean(); l.reference = i.readBoolean(); l.draft = i.readBoolean(); l.tint = i.readBoolean(); l.open = i.readBoolean(); l.anim = i.readBoolean(); l.through = i.readBoolean()
         l.mode = Mode.valueOf(i.readUTF()); l.opacity = i.readInt(); l.tag = i.readInt(); l.tintA = i.readInt(); l.tintB = i.readInt(); l.tone = i.readInt(); l.toneAngle = i.readInt(); l.toneShape = i.readInt(); l.border = i.readInt(); l.borderColor = i.readInt(); l.fill = i.readInt()
         l.adj = Adjust.valueOf(i.readUTF()); l.adjP = IntArray(i.readInt()) { _ -> i.readInt() }
-        l.px = rt(i, w, h); if (i.readBoolean()) l.mask = rt(i, w, h)
+        l.px = rt(i, w, h, seen); if (i.readBoolean()) l.mask = rt(i, w, h, seen)
         l.strokes = List(i.readInt()) { val b = Brush.decode(i.readUTF()); val c = i.readInt(); val s = i.readLong(); val wd = i.readFloat(); VStroke(FloatArray(i.readInt()) { i.readFloat() }, b, c, s, wd) }
-        val n = i.readInt(); if (n >= 0) l.children = MutableList(n) { rl(i, w, h) }
+        val n = i.readInt(); if (n >= 0) l.children = MutableList(n) { rl(i, w, h, seen) }
         return l
     }
 

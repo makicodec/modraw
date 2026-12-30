@@ -1,7 +1,4 @@
-Músculos do modelo 3D refeitos no corpo, na cabeça e na mão: volume, sulcos, fibras e tendões de cada músculo
-Toque num músculo para ler o nome, o que ele faz e uma dica para desenhar
-Nomes dos músculos escritos na tela, com linha até cada um
-Uma cor por músculo, para ver onde um termina e o outro começa
-Linhas de contorno que mostram como a forma vira
-Achar um músculo: escolha pelo nome e o modelo gira para mostrar
-Bíceps e outros músculos incham quando trabalham na pose
+Desenhos com várias camadas cheias ou duplicadas voltam a abrir
+Camada duplicada ocupa menos memória
+A qualidade Alta se ajusta à memória do tablet
+Se um desenho não abrir, o app avisa e o arquivo continua guardado

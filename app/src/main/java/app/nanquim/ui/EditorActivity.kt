@@ -28,7 +28,7 @@ class EditorActivity : Activity() {
         super.onCreate(b); Th.load(this); bars()
         val f = File(intent.getStringExtra("file")!!); ed = Ed(this, f, intent.getStringExtra("title") ?: "Sem título"); cv = CanvasView(this, ed); desk = StudyDesk(this, ed, cv, intent.getStringExtra("study"), intent.getLongArrayExtra("plan"))
         pinL = wide && ed.prefs.getBoolean("pinL", false); pinR = wide && ed.prefs.getBoolean("pinR", false); openL = pinL; openR = pinR
-        build(); ed.open({ make(f) }, { finish() }) { ready = true; desk.ready(); build() }
+        build(); ed.open({ make(f) }, { toast("Este desenho não abriu. O arquivo continua guardado."); finish() }) { ready = true; desk.ready(); build() }
     }
     private fun make(f: File): Doc {
         if (f.exists()) return f.inputStream().use { Files.load(it) }
